@@ -1,0 +1,23 @@
+# ---- Python 环境 / 缓存 ----
+.venv/
+__pycache__/
+*.pyc
+
+# ---- 大体积生成资产（不入库）----
+generated_videos/
+generated-music/
+generated-images/
+
+# ---- WorkBuddy 私有数据（技能保留，记忆与备份不提交）----
+.workbuddy/memory/
+.workbuddy/deleted-backup/
+
+# ---- 生成目录里的日志与验证截图（不入库）----
+*.log
+generated-pages/*_shot.png
+generated-pages/*_after.png
+generated-pages/*_compare.png
+
+# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db

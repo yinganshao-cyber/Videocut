@@ -1,0 +1,7 @@
+{
+  "width": 684,
+  "height": 1216,
+  "accent": "",
+  "bgImage": "",
+  "customHtml": "<header class='pz-head'><div class='pz-kicker'>OPTIONS · 交易规则科普</div><h1 class='pz-h1'><span class='row'>个股期权核心</span><span class='row'>交易规则一览</span></h1></header><section class='pz-glass pz-points'><div class='pz-seclabel'>核心交易规则</div><div class='pz-pt'><div class='pz-no'>一</div><p>可挂钩标的范围：停牌股、ST股、北交所股票不在可挂钩之列；主板、创业板、科创板正常交易个股均可挂钩。</p></div><div class='pz-pt'><div class='pz-no'>二</div><p>合约周期选择：可选 2周 / 1个月 / 2个月 / 3个月 / 6个月，周期灵活、可按需定制。</p></div><div class='pz-pt'><div class='pz-no'>三</div><p>交易时间与平仓规则：交易时段与 A股同步（周一至周五），买入后 T+1 日即可平仓。</p></div></section><footer class='pz-glass pz-risk'><div class='pz-t'>风险提示</div><p>期权自带时间价值损耗，权利金存在到期归零风险。本文仅做工具逻辑科普，不构成任何投资建议。</p></footer>"
+}

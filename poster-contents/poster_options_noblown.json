@@ -1,0 +1,27 @@
+{
+  "title": "个股期权不会爆仓",
+  "subtitle": "这「5个点」一次说透",
+  "kicker": "OPTIONS · 风险底线",
+  "sub": "杠杆原理 · 风险底线 · 真实案例",
+  "data": [
+    { "k": "权利金", "v": "「5%」" },
+    { "k": "杠杆", "v": "「20倍」" },
+    { "k": "涨720%赚", "v": "「720万」" },
+    { "k": "跌720%亏", "v": "「5万」" }
+  ],
+  "points": [
+    { "no": "1", "t": "不管跌多少，合约期内不会爆仓", "d": "股票无论下跌多少，个股期权都不会爆仓" },
+    { "no": "2", "t": "「5%」权利金，撬「100%」权益", "d": "仅需支付约「5个点」权利金，即可获某只股票「100%」权益，平均「20倍」杠杆，亏损可控、盈利无上限" },
+    { "no": "3", "t": "举例：「5万」→「720万」", "d": "花「5万」权利金买「100万」股票期权，1个月内涨「720%」，可赚「720万」" },
+    { "no": "4", "t": "反向：跌「720%」也只亏「5万」", "d": "若跌「720%」，仅亏损「5万」权利金，无需补仓、不会爆仓" },
+    { "no": "5", "t": "不涨或跌：最大亏损 = 权利金", "d": "合约期内股票不涨或下跌，最大亏损为权利金，不会爆仓" }
+  ],
+  "quote": "期权特性：<em>盈利无上限，亏损有底线</em>",
+  "risk": "个股期权为高风险金融工具，权利金可能全部损失。历史案例不代表未来收益，不构成任何投资建议。",
+  "width": 684,
+  "height": 1216,
+  "bgImage": "",
+  "accent": "#ff8a4a",
+  "customCss": ".pz-data{margin:10px 0 8px;} .pz-data .v{font-size:calc(22px / 1.2 * var(--font-scale));} .pz-list{margin:8px 0;} .pz-list .item{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--panel-border);align-items:flex-start;} .pz-list .item:last-child{border-bottom:none;} .pz-list .no{flex:none;width:30px;height:30px;border:1.5px solid var(--accent);color:var(--accent);border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-weight:700;font-size:calc(16px / 1.2 * var(--font-scale));} .pz-list .body{flex:1;min-width:0;} .pz-list .body .t{font-family:var(--font-display);font-weight:700;font-size:calc(17px / 1.2 * var(--font-scale));color:var(--title);margin-bottom:4px;} .pz-list .body .d{font-size:calc(14px / 1.2 * var(--font-scale));color:var(--muted);line-height:1.5;} .pz-quote{margin:10px auto 6px;text-align:center;border-left:none;background:transparent;padding:10px;} .pz-quote p{font-size:calc(22px / 1.2 * var(--font-scale));} .pz-risk{margin-top:auto;margin-bottom:24px;text-align:center;padding:10px 16px;}",
+  "customHtml": "<div style='text-align:center;margin-top:14px;'><div class='pz-kicker' style='justify-content:center;letter-spacing:4px;'>OPTIONS · 风险底线</div><h1 class='pz-h1' style='font-size:calc(54px / 1.2 * var(--font-scale));margin-top:8px;line-height:1.15;'><span class='row'>个股期权不会爆仓</span><span class='row' style='font-size:calc(34px / 1.2 * var(--font-scale));'>这「5个点」一次说透</span><span class='sub' style='font-size:calc(19px / 1.2 * var(--font-scale));letter-spacing:4px;'>杠杆原理 · 风险底线 · 真实案例</span></h1></div><section class='pz-glass pz-data' style='margin:12px 0 6px;'><div class='cell'><div class='k'>权利金</div><div class='v'>「5%」</div></div><div class='cell'><div class='k'>杠杆</div><div class='v'>「20倍」</div></div><div class='cell'><div class='k'>涨720%</div><div class='v'>赚「720万」</div></div><div class='cell'><div class='k'>跌720%</div><div class='v'>亏「5万」</div></div></section><section class='pz-glass pz-list'><div class='item'><div class='no'>1</div><div class='body'><div class='t'>不管跌多少，合约期内不会爆仓</div><div class='d'>股票无论下跌多少，<em>个股期权都不会爆仓</em></div></div></div><div class='item'><div class='no'>2</div><div class='body'><div class='t'>「5%」权利金，撬「100%」权益</div><div class='d'>仅需支付约「5个点」权利金，即可获某只股票「100%」权益，平均「20倍」杠杆，亏损可控、盈利无上限</div></div></div><div class='item'><div class='no'>3</div><div class='body'><div class='t'>举例：「5万」→「720万」</div><div class='d'>花「5万」权利金买「100万」股票期权，1个月内涨「720%」，可赚「720万」</div></div></div><div class='item'><div class='no'>4</div><div class='body'><div class='t'>反向：跌「720%」也只亏「5万」</div><div class='d'>若跌「720%」，仅亏损「5万」权利金，无需补仓、不会爆仓</div></div></div><div class='item'><div class='no'>5</div><div class='body'><div class='t'>不涨或跌：最大亏损 = 权利金</div><div class='d'>合约期内股票不涨或下跌，最大亏损为权利金，不会爆仓</div></div></div></section><section class='pz-glass pz-quote'><p>期权特性：<em>盈利无上限，亏损有底线</em></p></section><footer class='pz-glass pz-risk'><p>个股期权为高风险金融工具，权利金可能全部损失。历史案例不代表未来收益，不构成任何投资建议。</p></footer>"
+}

@@ -1,0 +1,26 @@
+{
+  "title": "股票大跌，个股期权会不会爆亏",
+  "subtitle": "5万撬100万，一文把账算清",
+  "kicker": "OPTIONS · 以小博大",
+  "sub": "上涨怎么赚 · 下跌怎么亏 · 一文算清",
+  "data": [
+    { "k": "权利金", "v": "「5万」" },
+    { "k": "名义本金", "v": "「100万」" },
+    { "k": "杠杆", "v": "「20倍」" },
+    { "k": "最大亏损", "v": "「5万」" }
+  ],
+  "points": [
+    { "no": "1", "t": "以小博大：「5万」撬「100万」", "d": "花「5万」权利金，持有「100万」股票一个月期权，相当于「20倍」杠杆，名义本金是权利金的「20倍」" },
+    { "no": "2", "t": "涨就大赚：「5万」能变「50万」", "d": "合约期内任意时间可平仓：<br>涨「20%」→ 平仓盈利「20万」，「5万」变「20万」<br>涨「50%」→ 平仓盈利「50万」，「5万」变「50万」" },
+    { "no": "3", "t": "跌也只亏「5万」，不会被强平", "d": "股票跌「20%」甚至「50%」都不用怕，<em>最大亏损 = 「5万」权利金</em>，无需追加保证金，跌再多也不会被强平" },
+    { "no": "4", "t": "先跌后涨照样能赚", "d": "合约期内先跌后涨，仍可随时平仓获利，<em>不像股票会被套牢</em>" }
+  ],
+  "quote": "期权特色：<em>以小博大，亏损有限，盈利无限</em>",
+  "risk": "个股期权为高风险金融工具，权利金可能全部损失。历史案例不代表未来收益，不构成任何投资建议。",
+  "width": 684,
+  "height": 1216,
+  "bgImage": "",
+  "accent": "#ff8a4a",
+  "customCss": ".pz-data{margin:10px 0 8px;} .pz-data .v{font-size:calc(22px / 1.2 * var(--font-scale));} .pz-list{margin:8px 0;} .pz-list .item{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--panel-border);align-items:flex-start;} .pz-list .item:last-child{border-bottom:none;} .pz-list .no{flex:none;width:30px;height:30px;border:1.5px solid var(--accent);color:var(--accent);border-radius:50%;display:grid;place-items:center;font-family:var(--font-display);font-weight:700;font-size:calc(16px / 1.2 * var(--font-scale));} .pz-list .body{flex:1;min-width:0;} .pz-list .body .t{font-family:var(--font-display);font-weight:700;font-size:calc(17px / 1.2 * var(--font-scale));color:var(--title);margin-bottom:4px;} .pz-list .body .d{font-size:calc(14px / 1.2 * var(--font-scale));color:var(--muted);line-height:1.55;} .pz-list .body .d em{color:var(--accent-ink);font-style:normal;font-weight:600;} .pz-quote{margin:10px auto 6px;text-align:center;border-left:none;background:transparent;padding:10px;} .pz-quote p{font-size:calc(22px / 1.2 * var(--font-scale));} .pz-risk{margin-top:auto;margin-bottom:24px;text-align:center;padding:10px 16px;}",
+  "customHtml": "<div style='text-align:center;margin-top:14px;'><div class='pz-kicker' style='justify-content:center;letter-spacing:4px;'>OPTIONS · 以小博大</div><h1 class='pz-h1' style='font-size:calc(48px / 1.2 * var(--font-scale));margin-top:8px;line-height:1.18;'><span class='row'>股票大跌</span><span class='row' style='font-size:calc(34px / 1.2 * var(--font-scale));'>期权会不会爆亏</span><span class='sub' style='font-size:calc(19px / 1.2 * var(--font-scale));letter-spacing:4px;'>「5万」撬「100万」，一文把账算清</span></h1></div><section class='pz-glass pz-data' style='margin:12px 0 6px;'><div class='cell'><div class='k'>权利金</div><div class='v'>「5万」</div></div><div class='cell'><div class='k'>名义本金</div><div class='v'>「100万」</div></div><div class='cell'><div class='k'>杠杆</div><div class='v'>「20倍」</div></div><div class='cell'><div class='k'>最大亏损</div><div class='v'>「5万」</div></div></section><section class='pz-glass pz-list'><div class='item'><div class='no'>1</div><div class='body'><div class='t'>以小博大：「5万」撬「100万」</div><div class='d'>花「5万」权利金，持有「100万」股票一个月期权，相当于「20倍」杠杆，名义本金是权利金的「20倍」</div></div></div><div class='item'><div class='no'>2</div><div class='body'><div class='t'>涨就大赚：「5万」能变「50万」</div><div class='d'>合约期内任意时间可平仓：<br>涨「20%」→ 平仓盈利「20万」，「5万」变「20万」<br>涨「50%」→ 平仓盈利「50万」，「5万」变「50万」</div></div></div><div class='item'><div class='no'>3</div><div class='body'><div class='t'>跌也只亏「5万」，不会被强平</div><div class='d'>股票跌「20%」甚至「50%」都不用怕，<em>最大亏损 = 「5万」权利金</em>，无需追加保证金，跌再多也不会被强平</div></div></div><div class='item'><div class='no'>4</div><div class='body'><div class='t'>先跌后涨照样能赚</div><div class='d'>合约期内先跌后涨，仍可随时平仓获利，<em>不像股票会被套牢</em></div></div></div></section><section class='pz-glass pz-quote'><p>期权特色：<em>以小博大，亏损有限，盈利无限</em></p></section><footer class='pz-glass pz-risk'><p>个股期权为高风险金融工具，权利金可能全部损失。历史案例不代表未来收益，不构成任何投资建议。</p></footer>"
+}
