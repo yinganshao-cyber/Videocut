@@ -523,14 +523,19 @@
     var W = POSTER.width, H = POSTER.height;
     var c = document.createElement('canvas'); c.width = W; c.height = H;
     var ctx = c.getContext('2d');
-    // pz-ovl：上深下更深的暗化渐变
+    // pz-ovl：默认上深下更深的暗化渐变；浅色模板（如 template5）可在 .tpl-* 上用
+    //   --grade-stop-0/26/72/100 与 --grade-grain 覆盖为轻量色调，让背景视频清晰透出。
+    var cs = getComputedStyle(poster);
+    function stop(name, fb) { var v = (cs.getPropertyValue(name) || '').trim(); return v || fb; }
     var g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0.00, 'rgba(0,0,0,0.52)');
-    g.addColorStop(0.26, 'rgba(0,0,0,0.10)');
-    g.addColorStop(0.72, 'rgba(0,0,0,0.34)');
-    g.addColorStop(1.00, 'rgba(0,0,0,0.70)');
+    g.addColorStop(0.00, stop('--grade-stop-0', 'rgba(0,0,0,0.52)'));
+    g.addColorStop(0.26, stop('--grade-stop-26', 'rgba(0,0,0,0.10)'));
+    g.addColorStop(0.72, stop('--grade-stop-72', 'rgba(0,0,0,0.34)'));
+    g.addColorStop(1.00, stop('--grade-stop-100', 'rgba(0,0,0,0.70)'));
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     // pz-grain：低透明度颗粒（叠加合成，不破坏渐变 alpha）
+    var grainAlpha = parseFloat((cs.getPropertyValue('--grade-grain') || '').trim());
+    if (isNaN(grainAlpha)) grainAlpha = 0.07;
     var nc = document.createElement('canvas'); nc.width = W; nc.height = H;
     var nctx = nc.getContext('2d');
     var img = nctx.createImageData(W, H);
@@ -540,7 +545,7 @@
       d[i] = d[i + 1] = d[i + 2] = n; d[i + 3] = 255;
     }
     nctx.putImageData(img, 0, 0);
-    ctx.globalAlpha = 0.07; ctx.drawImage(nc, 0, 0); ctx.globalAlpha = 1;
+    ctx.globalAlpha = grainAlpha; ctx.drawImage(nc, 0, 0); ctx.globalAlpha = 1;
     return c.toDataURL('image/png');
   }
   P.buildGrade = buildGrade;

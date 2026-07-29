@@ -14,17 +14,17 @@ iframe.contentWindow.__poster 统一提供（studio-toolbar.js）。
 模板选择规则（见 SKILL.md）：
 - 默认 = `template1`（鎏金社论版式）。用户未指定模板时一律用 template1。
 - 若指令中明确指定模板（如“用 template2”“参考 template3”“template4 绿黑”），通过
-  `--template template1|template2|template3|template4` 指定，脚本会加载对应模板（结构化玻璃卡版式）。
+  `--template template1|template2|template3|template4|template5` 指定，脚本会加载对应模板（结构化玻璃卡版式）。
 - 本技能不再支持自由风格（原 template-free 已移除），所有海报均基于
-  template1/2/3/4 的结构化版式。
+  template1/2/3/4/5 的结构化版式。
 
 用法:
-  python build_poster.py --name <文件名> --content <POSTER配置.json> [--bg <背景图>] [--template template1|template2|template3|template4] [--out-dir <目录>]
+  python build_poster.py --name <文件名> --content <POSTER配置.json> [--bg <背景图>] [--template template1|template2|template3|template4|template5] [--out-dir <目录>]
 
 说明:
-- content JSON 即页面里的 POSTER 对象。template1/2/3/4 下用 `customHtml`（内容层 HTML）+
+- content JSON 即页面里的 POSTER 对象。template1/2/3/4/5 下用 `customHtml`（内容层 HTML）+
   `customCss`（页面级样式）承载设计；也可带 bgImage（dataURL）内嵌背景。
-- 指定模板（template1/2/3/4）下 customHtml/customCss 同样可用，版式与组件由模板决定。
+- 指定模板（template1/2/3/4/5）下 customHtml/customCss 同样可用，版式与组件由模板决定。
 - 若提供 --bg，会把该图以 dataURL 内嵌，离线导出 PNG 不跨域污染。
 - 若 JSON 含 bgImage（dataURL）则直接使用；两者都给时 --bg 优先。
 - 运行时依赖只复制一次（已存在且大小一致则跳过，避免重复拷贝 32MB wasm）。
@@ -137,7 +137,7 @@ def main():
     ap.add_argument("--content", required=True, help="POSTER 配置 JSON 文件路径")
     ap.add_argument("--bg", help="背景图路径（可选，内嵌为 dataURL）")
     ap.add_argument("--template", default=DEFAULT_TEMPLATE,
-                   help="模板名，默认 %s（可选 template1/template2/template3/template4）" % DEFAULT_TEMPLATE)
+                   help="模板名，默认 %s（可选 template1/template2/template3/template4/template5）" % DEFAULT_TEMPLATE)
     ap.add_argument("--out-dir", default=DEFAULT_OUT_DIR,
                    help="输出目录，默认 D:\\Videocut\\generated-pages")
     args = ap.parse_args()

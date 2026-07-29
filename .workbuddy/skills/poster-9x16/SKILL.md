@@ -10,13 +10,14 @@ description: 竖版 9:16 动态海报生成。用 /frontend-design（或用户�
 ## 模板规则（核心）
 
 - **默认 = `template1`**（鎏金社论版式）。用户未指定模板时一律用 template1。
-- **用户指定模板**：`template1 / template2 / template3 / template4` 是结构化玻璃卡版式，指定时严格用该模板。
+- **用户指定模板**：`template1 / template2 / template3 / template4 / template5` 是结构化玻璃卡版式，指定时严格用该模板。
   - `template1` 鎏金社论（金 + 墨蓝，最通用，组件库最全）
   - `template2` 机械/科技风（mecha）
   - `template3` 海岸/清新风（coast）
   - `template4` 翡翠绿黑风（green-black），含条形图、权益对比表、底部申明栏
+  - `template5` 紫粉霓虹风（neon），参考加密资产/金融科技暗色紫粉光晕 UI，含三列概念卡、条形图、对比表、华丽流光
 - **用户指定风格/调性**（如"国潮风""极简""科技蓝"）：在所选模板（默认 template1）基础上，用 `customCss` 锁定该调性落地，**不另行自由发挥版式**。
-- **不再支持自由风格**：原 `template-free` 已移除，所有海报均基于 template1/2/3/4 的结构化版式。
+- **不再支持自由风格**：原 `template-free` 已移除，所有海报均基于 template1/2/3/4/5 的结构化版式。
 
 ## 手机端强制要求（生成时必须做到）
 
@@ -34,7 +35,7 @@ description: 竖版 9:16 动态海报生成。用 /frontend-design（或用户�
 内容统一写成 `POSTER.json`，再交给生成器：
 
 ```bash
-python assets/build_poster.py --name <文件名> --content <POSTER.json> [--bg <背景图>] [--template template1|template2|template3|template4]
+python assets/build_poster.py --name <文件名> --content <POSTER.json> [--bg <背景图>] [--template template1|template2|template3|template4|template5]
 ```
 
 - **不加 `--template` 时默认 `template1`**。
@@ -43,6 +44,7 @@ python assets/build_poster.py --name <文件名> --content <POSTER.json> [--bg <
 - `POSTER` 结构：
   - **template1**：`title1` `title2` `subtitle` `kicker`、`upPct/downPct/lock`（示例/对比块）、`points[]`、`quote`、`risk`、`accent`、`watermark`。
   - **template4**：`title1` `title2` `subtitle` `kicker`、`chartLabel` + `bars[]`（条形图）、`tableLabel` + `tableHead[]` + `tableRows[][]`（对比表）、`notesLabel` + `notes` + `tags[]`（底部申明栏）。
+  - **template5**：`title1` `title2` `subtitle` `kicker`、`concepts[]`（三列概念卡：icon/lab/hint）、`chartLabel` + `bars[]`（条形图）、`tableLabel` + `tableHead[]` + `tableRows[][]`（三列对比表）、`notesLabel` + `notes` + `tags[]`（底部申明栏）。
   - 或 `customHtml` 整体替换内容层（仍套用模板版式与玻璃卡样式）。
   - `customCss` 页面级样式，用于微调配色/调性。
   - `bgImage` 可放 dataURL 内嵌，或留空由页面内上传。
