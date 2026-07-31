@@ -87,6 +87,37 @@ def extract_title(path):
     return None
 
 
+# 自定义显示名 sidecar：文件名 -> 自定义名 的映射（不改动 .html 文件名/内容，
+# 仅作为覆盖层优先于自动提取的标题，刷新与多端共享同一份）。
+TITLES_NAME = "poster-titles.json"
+
+
+def _titles_path():
+    return os.path.join(SERVE_DIR, TITLES_NAME)
+
+
+def load_titles():
+    try:
+        with open(_titles_path(), encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def save_titles(titles):
+    p = _titles_path()
+    tmp = p + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(titles, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp, p)
+    except OSError as e:
+        print("保存自定义标题失败:", e)
+
+
 def list_posters():
     items = []
     try:
@@ -111,6 +142,11 @@ def list_posters():
             "size": size,
         })
     items.sort(key=lambda x: x["mtime"], reverse=True)
+    overrides = load_titles()
+    for it in items:
+        custom = overrides.get(it["name"])
+        if custom:
+            it["title"] = custom
     return items
 
 
@@ -119,12 +155,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
         self.send_header("X-Server", "poster-tool-v2")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
         # 强制不缓存，避免浏览器复用旧版 poster-bridge.js / poster-studio.html
         # （否则普通刷新/F5 会沿用旧 JS，导致修复“看起来没生效”）
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
         super().end_headers()
+
+    def do_OPTIONS(self):
+        # 兼容跨域 PUT 的预检请求；CORS 头由 end_headers() 统一下发
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -168,6 +212,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, {"ok": True})
         except OSError as e:
             self._send_json(500, {"ok": False, "error": str(e)})
+
+    def do_PUT(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path.rstrip("/") != "/api/posters":
+            return super().do_PUT()
+        qs = urllib.parse.parse_qs(parsed.query)
+        name = (qs.get("name") or [""])[0]
+        title_param = (qs.get("title") or [""])[0]
+        if not name:
+            self._send_json(400, {"ok": False, "error": "缺少 name 参数"})
+            return
+        # 与删除一致的安全校验：仅允许服务目录下的 .html 海报文件
+        if (name in EXCLUDE_NAMES or name.startswith(EXCLUDE_PREFIX)
+                or not name.lower().endswith(".html")
+                or "/" in name or "\\" in name):
+            self._send_json(403, {"ok": False, "error": "不允许修改该文件"})
+            return
+        target = os.path.abspath(os.path.join(SERVE_DIR, name))
+        base = os.path.abspath(SERVE_DIR)
+        if not (target == base or target.startswith(base + os.sep)):
+            self._send_json(403, {"ok": False, "error": "不允许修改该文件"})
+            return
+        if not os.path.isfile(target):
+            self._send_json(404, {"ok": False, "error": "文件不存在"})
+            return
+        titles = load_titles()
+        new_title = (title_param or "").strip()
+        if new_title:
+            titles[name] = new_title[:80]
+        else:
+            titles.pop(name, None)   # 清空 → 回退为自动提取的标题
+        save_titles(titles)
+        self._send_json(200, {"ok": True, "name": name, "title": titles.get(name)})
 
     def _send_json(self, code, obj):
         self.send_response(code)

@@ -8,6 +8,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700;900&family=Noto+Sans+SC:wght@300;400;500;700;900&family=Chakra+Petch:wght@600;700&family=Cinzel:wght@700&display=swap" rel="stylesheet" />
 <style>
+  /* === 文字可读性阴影（工具自动注入）：玻璃框外的文字统一加阴影，确保在复杂背景上清晰 === */
+  .poster :where(*){ text-shadow:0 1px 4px rgba(0,0,0,.80), 0 0 2px rgba(0,0,0,.55); }
+  .pz-glass :where(*){ text-shadow:none; }
+
   :root{
     --font-scale:1;
     /* 玻璃控制变量 —— 由海报工具外壳工具栏实时调整（透明度/模糊/颜色均可调） */
