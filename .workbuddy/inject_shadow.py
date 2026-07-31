@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-为 generated-pages 下所有"内容模板"（含 .pz-glass 的 html，排除 poster-studio.html）
+为 tool/output 下所有"内容模板"（含 .pz-glass 的 html，排除 poster-studio.html）
 的 <style> 顶部注入一条通用文字阴影规则：
   - .poster :where(*)  -> 默认给所有文字加阴影（玻璃框外的字在复杂背景上更清晰）
   - .pz-glass :where(*) -> 玻璃框内的字关掉阴影（玻璃面板自带对比度）
@@ -12,7 +12,7 @@
 """
 import os, re
 
-TARGET_DIR = r"D:\Videocut\generated-pages"
+TARGET_DIR = r"D:\Videocut\tool\output"
 EXCLUDE = {"poster-studio.html"}
 
 SNIPPET = (

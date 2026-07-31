@@ -35,12 +35,14 @@ description: 竖版 9:16 动态海报生成。用 /frontend-design（或用户�
 内容统一写成 `POSTER.json`，再交给生成器：
 
 ```bash
-python assets/build_poster.py --name <文件名> --content <POSTER.json> [--bg <背景图>] [--template template1|template2|template3|template4|template5]
+python tool/build_poster.py --name <文件名> --content <POSTER.json> [--bg <背景图>] [--template template1|template2|template3|template4|template5]
 ```
 
 - **不加 `--template` 时默认 `template1`**。
 - `--template free` 已不再支持（会报错并列出可用模板）。
-- 输出到 `D:\Videocut\generated-pages\<文件名>.html`，并自动带齐运行时依赖（`html-to-image.js` / `poster-bridge.js` / `studio-toolbar.js` / `poster-studio.html` / `vendor/ffmpeg/*`，离线合成 MP4）。
+- 输出到 `D:\Videocut\tool\output\<文件名>.html`。
+
+  运行时依赖（`html-to-image.js` / `poster-bridge.js` / `studio-toolbar.js` / `vendor/ffmpeg/*`）**不再随每张海报复制**，而是由本地服务器从 `/app` 统一提供（`tool/serve.py` 把 `tool/app` 暴露为 `/app`），海报页改用根路径引用（`/app/html-to-image.js`、`/app/poster-bridge.js`、`/app/vendor/ffmpeg/worker.js`），彻底消除重复拷贝，离线合成 MP4 仍可用。
 - `POSTER` 结构：
   - **template1**：`title1` `title2` `subtitle` `kicker`、`upPct/downPct/lock`（示例/对比块）、`points[]`、`quote`、`risk`、`accent`、`watermark`。
   - **template4**：`title1` `title2` `subtitle` `kicker`、`chartLabel` + `bars[]`（条形图）、`tableLabel` + `tableHead[]` + `tableRows[][]`（对比表）、`notesLabel` + `notes` + `tags[]`（底部申明栏）。
@@ -55,7 +57,7 @@ python assets/build_poster.py --name <文件名> --content <POSTER.json> [--bg <
 1. 准备内容（可选）：`/copy-rewriter` 产出结构化文案 → 规划内容结构（标题 / 副标 / 要点 / 金句 / 风险）。
 2. 写 `POSTER.json`（见上）。
 3. 生成：上述 `build_poster.py` 命令（默认 template1）。
-4. 预览与导出：双击技能目录下的 **`start_generated_server.bat`** → 打开 `http://localhost:8010/poster-studio.html`：
+4. 预览与导出：双击仓库根的 **`启动海报工具.bat`**（或 `python run_poster_tool.py`）→ 打开 `http://localhost:8010/poster-studio.html`：
    - 上方 iframe 预览当前海报，**右侧是工具栏**（左侧/外壳唯一归属，不随海报生成而生成）；
    - 下方「历史生成记录」横向一行、可鼠标滚轮滑动；
    - 工具栏可上传背景图 / 视频、调字体 / 背景 / 玻璃框、实时编辑 JSON、导出 PNG、合成 1080p / 4K MP4。
@@ -64,7 +66,7 @@ python assets/build_poster.py --name <文件名> --content <POSTER.json> [--bg <
 ## 工具栏契约（海报页自身不内联工具栏）
 
 - 每张海报页只保留 9:16 画布 + `render()` + `window.__poster` 桥，**不内联任何控件**。
-- 页尾加载 `./html-to-image.js` 与 `./poster-bridge.js`（无 UI 能力桥：背景/字体调节、PNG/MP4 导出）。
+- 页尾加载 `/app/html-to-image.js` 与 `/app/poster-bridge.js`（无 UI 能力桥：背景/字体调节、PNG/MP4 导出）。
 - 真正的工具栏 UI 在**外壳** `poster-studio.html` 的 `studio-toolbar.js`，通过 `iframe.contentWindow.__poster` 操作当前海报。
 - `window.__poster` 桥约定：
   ```js
@@ -81,9 +83,9 @@ python assets/build_poster.py --name <文件名> --content <POSTER.json> [--bg <
 
 ## 注意
 
-- **MP4 合成本地化（无需联网）**：ffmpeg.wasm 已 vendor 到 `assets/vendor/ffmpeg/`，模板通过 `new Worker('./vendor/ffmpeg/worker.js')` 调用，不依赖任何外网 CDN。
+- **MP4 合成本地化（无需联网）**：ffmpeg.wasm 已 vendor 到 `tool/app/vendor/ffmpeg/`，模板通过 `new Worker('/app/vendor/ffmpeg/worker.js')` 调用，不依赖任何外网 CDN。
 - `backdrop-filter` 模糊在个别浏览器导出时可能不渲染，但玻璃卡仍有半透明底，文字清晰。
 - 背景图建议用上传方式得到 dataURL，避免跨域污染导致导出失败；上传视频最好 9:16，非 9:16 会被裁切到中心。
 - `customHtml` 内不要写 `</script>`（会破坏页面脚本块）；交互逻辑请放进骨架脚本，而非 customHtml。
-- 历史记录由 `assets/serve.py` 的 `GET /api/posters` 实时扫描 `generated-pages/`（自动排除 `template*` 与工具自身）；端口 8010 被占用会自动顺延。
+- 历史记录由 `tool/serve.py` 的 `GET /api/posters` 实时扫描 `tool/output/`（自动排除 `template*` 与工具自身）；端口 8010 被占用会自动顺延。
 - 字体/背景缩放、玻璃框调节对 template1/2/3/4/5 的结构化组件生效；若用 `customHtml` 完全自定义了内容层，缩放会整体 `transform: scale`、玻璃框可能无对应对象（属预期）。

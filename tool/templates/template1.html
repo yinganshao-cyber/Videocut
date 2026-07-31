@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>9:16 科普海报 · 可导出 PNG / MP4</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Noto+Sans+SC:wght@300;400;500;700;900&family=ZCOOL+XiaoWei&family=ZCOOL+QingKe+HuangYou&family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --font-scale:1;
+    /* 背景玻璃框（默认暗场半透明黑）— 由控制面板实时调整 */
+    --panel-color:0,0,0; --panel-alpha:.54; --panel-blur:8px;
+    --panel:rgba(var(--panel-color), var(--panel-alpha));
+    --gold:#e6c178;
+    --serif:"Noto Serif SC","Songti SC",serif;
+    --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    --bg-zoom:1; /* 背景图片/视频放大系数，1.0~1.2（最大 +20%） */
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;overflow:hidden;background:#07090d;font-family:var(--sans);
+    display:flex;align-items:center;justify-content:center;-webkit-font-smoothing:antialiased;}
+
+  .poster{position:relative;width:684px;height:1216px;overflow:hidden;
+    background:#0b0f16 center/cover no-repeat;box-shadow:0 24px 70px rgba(0,0,0,.5);}
+
+  /* 背景层：图片层 + 视频层（显示控制交由海报工具外壳工具栏） */
+  #bgImage{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;display:none;transform:scale(var(--bg-zoom));transform-origin:center;}
+  #bgVideos{position:absolute;inset:0;z-index:0;display:none;}
+  #bgVideos video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s ease;background:#000;transform:scale(var(--bg-zoom));transform-origin:center;}
+
+  .pz-ovl{position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:linear-gradient(180deg,rgba(0,0,0,.52) 0%,rgba(0,0,0,.10) 26%,rgba(0,0,0,.34) 72%,rgba(0,0,0,.70) 100%);}
+  .pz-grain{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.07;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+
+  /* ===== 共享组件（颜色 / 字体由模板变量驱动；默认 = 鎏金社论）===== */
+  .pz-content{position:relative;z-index:2;height:100%;padding:60px 42px 0;
+    display:flex;flex-direction:column;gap:20px;
+    --accent:#e6c178; --accent-ink:#f1d9a3; --up:#e6c178; --down:#ff8a8a; --risk:#ff8a8a;
+    --title:#fff; --title-stroke:2px rgba(8,11,18,.62); --title-shadow:0 3px 16px rgba(0,0,0,.5);
+    --panel-border:rgba(255,255,255,.16); --panel-radius:16px;
+    --ink:#f4f2ec; --muted:rgba(244,242,236,.74); --muted-2:rgba(244,242,236,.56);
+    --font-display:var(--serif); --font-body:var(--sans);}
+  .pz-head{padding:4px 4px 6px;}
+  .pz-kicker{font-size:calc(16.80px / 1.2 * var(--font-scale));letter-spacing:4px;font-weight:500;color:var(--accent);
+    text-transform:uppercase;margin-bottom:18px;display:flex;align-items:center;gap:10px;
+    text-shadow:0 2px 8px rgba(0,0,0,.5);}
+  .pz-kicker::before{content:"";width:26px;height:1px;background:var(--accent);display:inline-block;}
+  .pz-h1{font-family:var(--font-display);font-weight:900;font-size:calc(62.40px / 1.2 * var(--font-scale));line-height:1.18;letter-spacing:1px;color:var(--title);
+    -webkit-text-stroke:var(--title-stroke);paint-order:stroke fill;text-shadow:var(--title-shadow);margin:0;}
+  .pz-h1 .row{display:block;}
+  .pz-h1 .sub{display:block;margin-top:14px;font-family:var(--font-body);font-weight:300;font-size:calc(26.40px / 1.2 * var(--font-scale));
+    letter-spacing:6px;color:var(--title);-webkit-text-stroke:0;paint-order:fill;text-shadow:var(--title-shadow);}
+  .pz-glass{background:var(--panel);border:1px solid var(--panel-border);border-radius:var(--panel-radius);
+    backdrop-filter:blur(var(--panel-blur));-webkit-backdrop-filter:blur(var(--panel-blur));}
+  .pz-example{padding:20px 24px;}
+  .pz-seclabel{font-size:calc(16.80px / 1.2 * var(--font-scale));letter-spacing:3px;color:var(--accent);font-weight:500;margin-bottom:16px;
+    display:flex;align-items:center;gap:10px;}
+  .pz-seclabel::before{content:"";width:4px;height:16px;background:var(--accent);border-radius:2px;display:inline-block;}
+  .pz-scn{display:flex;align-items:baseline;gap:12px;padding:10px 0;}
+  .pz-pct{font-size:calc(22.80px / 1.2 * var(--font-scale));color:var(--muted);font-weight:500;min-width:78px;}
+  .pz-amt{font-family:var(--font-display);font-weight:700;font-size:calc(32.40px / 1.2 * var(--font-scale));letter-spacing:.5px;}
+  .pz-tip{font-size:calc(18.00px / 1.2 * var(--font-scale));color:var(--muted-2);margin-left:auto;}
+  .pz-up .pz-amt{color:var(--up);}
+  .pz-down .pz-amt{color:var(--down);}
+  .pz-divider{height:1px;background:var(--panel-border);margin:6px 0;}
+  .pz-lock{margin-top:12px;display:flex;align-items:center;gap:10px;font-size:calc(20.40px / 1.2 * var(--font-scale));color:var(--accent-ink);font-weight:500;letter-spacing:.5px;}
+  .pz-lock .pz-gem{color:var(--accent);font-size:calc(18.00px / 1.2 * var(--font-scale));}
+  .pz-points{padding:18px 24px;display:flex;flex-direction:column;}
+  .pz-pt{display:flex;gap:16px;align-items:center;padding:11px 0;}
+  .pz-pt+.pz-pt{border-top:1px solid var(--panel-border);}
+  .pz-no{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--accent);color:var(--accent);
+    display:grid;place-items:center;font-family:var(--font-display);font-weight:700;font-size:calc(20.40px / 1.2 * var(--font-scale));}
+  .pz-pt p{font-size:calc(22.80px / 1.2 * var(--font-scale));color:var(--ink);font-weight:400;letter-spacing:.5px;margin:0;}
+  .pz-quote{padding:20px 22px;border-left:3px solid var(--accent);}
+  .pz-quote p{font-family:var(--font-display);font-weight:700;font-size:calc(28.80px / 1.2 * var(--font-scale));line-height:1.5;color:var(--title);letter-spacing:.5px;margin:0;}
+  .pz-quote em{font-style:normal;color:var(--accent-ink);}
+  .pz-risk{padding:13px 18px;background:var(--panel);}
+  .pz-t{font-size:calc(15.00px / 1.2 * var(--font-scale));letter-spacing:2px;color:var(--risk);font-weight:700;margin-bottom:5px;}
+  .pz-risk p{font-size:calc(15.60px / 1.2 * var(--font-scale));line-height:1.6;color:var(--muted);font-weight:300;margin:0;}
+  .pz-risk strong{color:var(--ink);font-weight:700;}
+
+  /* ===== frontend-design 组件库：结构化 / 图表化 / 数据突出 / 对比性 ===== */
+  .pz-num{color:var(--accent);font-weight:700;font-family:var(--font-display);}
+  .pz-tag{display:inline-block;padding:4px 12px;border-radius:999px;border:1px solid var(--accent);color:var(--accent);
+    font-size:calc(14.40px / 1.2 * var(--font-scale));margin:2px 6px 2px 0;letter-spacing:.5px;white-space:nowrap;}
+  /* 数据条：关键指标单行并列 */
+  .pz-data{padding:14px 18px;display:flex;gap:0;}
+  .pz-data .cell{flex:1;min-width:0;text-align:center;padding:8px 6px;border-right:1px solid var(--panel-border);}
+  .pz-data .cell:last-child{border-right:none;}
+  .pz-data .k{font-size:calc(13.20px / 1.2 * var(--font-scale));color:var(--muted-2);letter-spacing:1px;}
+  .pz-data .v{font-family:var(--font-display);font-weight:700;font-size:calc(27.60px / 1.2 * var(--font-scale));color:var(--accent);margin-top:5px;}
+  /* 对比表：双栏 X vs Y */
+  .pz-cmp{padding:16px 20px;}
+  .pz-cmp .crow{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:11px 0;}
+  .pz-cmp .crow+.crow{border-top:1px solid var(--panel-border);}
+  .pz-cmp .cl{text-align:right;} .pz-cmp .cr{text-align:left;}
+  .pz-cmp .cl p,.pz-cmp .cr p{font-size:calc(18.00px / 1.2 * var(--font-scale));color:var(--ink);margin:0;line-height:1.4;}
+  .pz-cmp .cl .bad{color:var(--down);} .pz-cmp .cr .good{color:var(--up);}
+  .pz-cmp .mid{font-size:calc(13.20px / 1.2 * var(--font-scale));color:var(--muted-2);letter-spacing:1px;white-space:nowrap;}
+  .pz-cmp .mid.vs{font-family:var(--font-display);font-weight:700;color:var(--accent);}
+  /* 条形图 */
+  .pz-bars{padding:16px 20px;display:flex;flex-direction:column;gap:14px;}
+  .pz-bar{display:grid;grid-template-columns:104px 1fr;align-items:center;gap:12px;}
+  .pz-bar .lab{font-size:calc(15.60px / 1.2 * var(--font-scale));color:var(--muted);white-space:nowrap;}
+  .pz-bar .track{position:relative;height:28px;background:rgba(255,255,255,.08);border-radius:14px;overflow:hidden;}
+  .pz-bar .fill{height:100%;border-radius:14px;background:linear-gradient(90deg,var(--accent),var(--accent-ink));
+    display:flex;align-items:center;justify-content:flex-end;padding-right:10px;color:#1a1305;font-weight:700;font-size:calc(14.40px / 1.2 * var(--font-scale));}
+  .pz-bar.down .fill{background:linear-gradient(90deg,#ff8a8a,#ffb3b3);color:#3a0d0d;}
+  /* 指标卡网格 */
+  .pz-kpi{padding:16px 18px;display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+  .pz-kpi .card{background:rgba(255,255,255,.05);border:1px solid var(--panel-border);border-radius:12px;padding:14px;text-align:center;}
+  .pz-kpi .card .k{font-size:calc(13.20px / 1.2 * var(--font-scale));color:var(--muted-2);letter-spacing:1px;}
+  .pz-kpi .card .v{font-family:var(--font-display);font-weight:700;font-size:calc(30.00px / 1.2 * var(--font-scale));color:var(--accent);margin-top:6px;}
+  .pz-kpi .card.warn .v{color:var(--down);}
+
+  /* 入场动画（导出 / 叠加时由 .pz-nomotion 关闭，避免 html-to-image 抓到动画中间帧）*/
+  @keyframes pz-rise{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:none;}}
+  .pz-content > *{animation:pz-rise .55s cubic-bezier(.2,.7,.2,1) both;}
+  .pz-content > *:nth-child(1){animation-delay:.04s;}
+  .pz-content > *:nth-child(2){animation-delay:.12s;}
+  .pz-content > *:nth-child(3){animation-delay:.20s;}
+  .pz-content > *:nth-child(4){animation-delay:.28s;}
+  .pz-content > *:nth-child(5){animation-delay:.36s;}
+  .pz-content > *:nth-child(n+6){animation-delay:.44s;}
+  .pz-nomotion .pz-content > *{animation:none !important;}
+
+  /* ================= 鎏金社论（默认单模板） ================= */
+  .tpl-gold{
+    --accent:#e6c178; --accent-ink:#f1d9a3; --up:#e6c178; --down:#ff8a8a; --risk:#ff8a8a;
+    --title:#fff; --title-stroke:2px rgba(8,11,18,.62); --title-shadow:0 3px 16px rgba(0,0,0,.5);
+    --panel-border:rgba(255,255,255,.16); --panel-radius:16px;
+    --ink:#f4f2ec; --muted:rgba(244,242,236,.74); --muted-2:rgba(244,242,236,.56);
+    --font-display:var(--serif); --font-body:var(--sans);
+  }
+  .tpl-gold .pz-head{position:relative;}
+  .tpl-gold .pz-head::after{content:"";position:absolute;left:4px;bottom:-6px;width:64px;height:2px;
+    background:linear-gradient(90deg,var(--accent),transparent);}
+
+</style>
+</head>
+<body>
+
+<div class="poster" id="poster">
+  <div id="bgImage"></div>
+  <div id="bgVideos"></div>
+  <div class="pz-ovl"></div>
+  <div class="pz-grain"></div>
+</div>
+
+<script src="/app/html-to-image.js?v=2"></script>
+<script>
+  // ====== 文案配置（按需求改 title / 涨跌 / 要点 / 金句 / 风险；template 选模板）======
+  const POSTER = {
+    width: 684, height: 1216, accent: "", bgImage: "",
+    title1: "期权买方", title2: "为什么不会爆仓穿仓？", subtitle: "一个例子看懂边界",
+    kicker: "OPTIONS · 工具逻辑科普",
+    upPct: "涨 50%", upAmt: "盈利 50 万", upNote: "净赚 45 万",
+    downPct: "跌 50%", downAmt: "最多亏 5 万", downNote: "仅为权利金",
+    lock: "花 5 万权利金，锁定 100 万市值上涨收益",
+    points: [
+      "券商持有现货头寸对冲",
+      "二级市场动态调仓平滑风险",
+      "买方最大损失进场前已锁定"
+    ],
+    quote: "期货可能亏到欠债，期权最多亏掉权利金。",
+    risk: "期权自带时间价值损耗，权利金存在到期归零风险。本文仅做工具逻辑科普，不构成任何投资建议。"
+  };
+
+  const poster = document.getElementById('poster');
+  const bgImageEl = document.getElementById('bgImage');
+  const bgVideosEl = document.getElementById('bgVideos');
+  const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  // 把 copy-rewriter 的「数字」自动转成金色高亮（.pz-num），支持 customHtml 任意位置
+  function highlightNumbers(root){
+    if(!root) return;
+    const re = /「([^」]+)」/g;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    const list = [];
+    while(walker.nextNode()) list.push(walker.currentNode);
+    list.forEach(node=>{
+      const txt = node.nodeValue;
+      if(!re.test(txt)) return;
+      re.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      let last = 0, m;
+      while((m = re.exec(txt))){
+        if(m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
+        const span = document.createElement('span');
+        span.className = 'pz-num';
+        span.textContent = m[1];
+        frag.appendChild(span);
+        last = m.index + m[0].length;
+      }
+      if(last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    });
+  }
+
+  // 文字层渲染（背景显示交由海报工具外壳工具栏控制）
+  function render() {
+    const f = POSTER;
+    const tpl = 'gold';
+    poster.style.width = (f.width || 684) + 'px';
+    poster.style.height = (f.height || 1216) + 'px';
+    poster.className = 'poster tpl-' + tpl;
+
+    // 注入页面级自定义样式（若 POSTER.customCss 存在）
+    if (f.customCss) {
+      let styleId = 'poster-custom-css';
+      let styleEl = document.getElementById(styleId);
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = styleId;
+        styleEl.type = 'text/css';
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = f.customCss;
+    }
+
+    const content = document.createElement('div');
+    content.className = 'pz-content tpl-' + tpl;
+    if (f.accent) { content.style.setProperty('--accent', f.accent); content.style.setProperty('--accent-ink', f.accent); }
+    // 高级布局：customHtml 整体替换文字层（双栏/表格等自定义结构）
+    if (f.customHtml) {
+      content.innerHTML = f.customHtml;
+      highlightNumbers(content);
+      const oldc = poster.querySelector('.pz-content');
+      if (oldc) poster.removeChild(oldc);
+      poster.appendChild(content);
+      return;
+    }
+    const q = f.quote || '';
+    const i = q.indexOf('，');
+    const qHtml = i >= 0 ? esc(q.slice(0,i)) + '，<br><em>' + esc(q.slice(i+1)) + '</em>' : esc(q);
+    const pts = (f.points || []).map((t,idx) =>
+      '<div class="pz-pt"><div class="pz-no">' + (idx+1) + '</div><p>' + esc(t) + '</p></div>').join('');
+    content.innerHTML =
+      '<header class="pz-head">' +
+        '<div class="pz-kicker">' + esc(f.kicker || 'OPTIONS · 工具逻辑科普') + '</div>' +
+        '<h1 class="pz-h1"><span class="row">' + esc(f.title1) + '</span>' +
+        '<span class="row">' + esc(f.title2) + '</span>' +
+        '<span class="sub">' + esc(f.subtitle) + '</span></h1>' +
+      '</header>' +
+      '<section class="pz-glass pz-example">' +
+        '<div class="pz-seclabel">核心例子</div>' +
+        '<div class="pz-scn pz-up"><span class="pz-pct">' + esc(f.upPct) + '</span>' +
+        '<span class="pz-amt">' + esc(f.upAmt) + '</span><span class="pz-tip">' + esc(f.upNote) + '</span></div>' +
+        '<div class="pz-scn pz-down"><span class="pz-pct">' + esc(f.downPct) + '</span>' +
+        '<span class="pz-amt">' + esc(f.downAmt) + '</span><span class="pz-tip">' + esc(f.downNote) + '</span></div>' +
+        '<div class="pz-divider"></div>' +
+        '<div class="pz-lock"><span class="pz-gem">◆</span><span>' + esc(f.lock) + '</span></div>' +
+      '</section>' +
+      '<section class="pz-glass pz-points">' +
+        '<div class="pz-seclabel">三点逻辑</div>' + pts +
+      '</section>' +
+      '<section class="pz-glass pz-quote"><p>' + qHtml + '</p></section>' +
+      '<footer class="pz-glass pz-risk"><div class="pz-t">风险提示</div><p>' + esc(f.risk) + '</p></footer>';
+    highlightNumbers(content);
+    const old = poster.querySelector('.pz-content');
+    if (old) poster.removeChild(old);
+    poster.appendChild(content);
+  }
+
+  // 页面区域等比缩放适配窗口（保持 9:16）
+  function fitPoster() {
+    const s = Math.min(window.innerWidth / (POSTER.width || 684), window.innerHeight / (POSTER.height || 1216));
+    poster.style.transformOrigin = 'center center';
+    poster.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fitPoster);
+  fitPoster();
+
+  // 暴露给「海报工具外壳工具栏」(studio-toolbar.js 经 iframe.contentWindow.__poster 调用) —— 解耦海报核心与控件/导出逻辑
+  window.__poster = {
+    el: poster,
+    bgImageEl: bgImageEl,
+    bgVideosEl: bgVideosEl,
+    getConfig: () => POSTER,
+    setConfig: (patch) => Object.assign(POSTER, patch),
+    render: render
+  };
+
+  render();
+</script>
+<script src="/app/html-to-image.js?v=2"></script>
+<!-- 能力桥（无 UI）：背景/字体调节、PNG/MP4 导出。工具栏 UI 由海报工具外壳提供 -->
+<script src="/app/poster-bridge.js?v=2"></script>
+</body>
+</html>

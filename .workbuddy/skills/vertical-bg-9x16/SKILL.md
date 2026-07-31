@@ -57,7 +57,7 @@ image dimensions, computes 95% of width and height (which keeps the 9:16 ratio),
 and crops from the top-left origin `(0, 0)`.
 
 ```bash
-"D:\Videocut\.venv\Scripts\python.exe" <skill_dir>/scripts/crop_9x16.py "<path-to-generated-image.png>"
+python <skill_dir>/scripts/crop_9x16.py "<path-to-generated-image.png>"
 ```
 
 The script writes `<original>_crop95_topleft.png` next to the source and prints
@@ -65,7 +65,7 @@ the resulting size and ratio for verification. Cropping factor and anchor are
 overridable via `--factor` and `--origin` (topleft|topright|bottomleft|
 bottomright|center) if needed, but the skill's default is `0.95` + `topleft`.
 
-> **Pillow 已随项目 venv 安装**：`D:\Videocut\.venv\Scripts\python.exe` 已自带 Pillow 12.x，裁剪脚本**务必用该 venv 的 python 调用**（见上方命令），不要直接 `python`——否则会落在没有 Pillow 的解释器上而报错。脚本本身也带缺失自举：若以任意 python 调用且缺 Pillow，会自动改用项目 venv 的 python 重跑本脚本，无需手动安装。
+> **Pillow 自举（无需手动配 venv）**：直接用 Python 调用 `scripts/crop_9x16.py` 即可；若当前解释器没有 Pillow，脚本会自动改用已装 Pillow 的解释器（或 `pip install Pillow`）重跑本脚本，不会因缺依赖报错。
 
 ### Step 4 — Present the result
 
