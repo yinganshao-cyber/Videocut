@@ -1,0 +1,71 @@
+/*=== gold ===*/
+.tpl-gold{
+  --accent:#e6c178; --accent-ink:#f1d9a3; --up:#e6c178; --down:#ff8a8a; --risk:#ff8a8a;
+  --title:#fff; --title-stroke:2px rgba(8,11,18,.62); --title-shadow:0 3px 16px rgba(0,0,0,.5);
+  --panel-border:rgba(255,255,255,.16); --panel-radius:16px;
+  --ink:#f4f2ec; --muted:rgba(244,242,236,.74); --muted-2:rgba(244,242,236,.56);
+  --font-display:var(--serif); --font-body:var(--sans);
+  --grade-stop-0:rgba(10,8,4,.55); --grade-stop-26:rgba(20,14,6,.12);
+  --grade-stop-72:rgba(12,8,4,.36); --grade-stop-100:rgba(6,4,2,.72); --grade-grain:.07;
+  --frame-line:rgba(230,193,120,.30); --frame-glow:rgba(230,193,120,.20); --shine:rgba(230,193,120,.18);
+}
+.tpl-gold .pz-head{position:relative;}
+.tpl-gold .pz-head::after{content:"";position:absolute;left:4px;bottom:-6px;width:64px;height:2px;
+  background:linear-gradient(90deg,var(--accent),transparent);}
+
+/*=== blue ===*/
+.tpl-blue{
+  --accent:#5ec8ff; --accent-ink:#bfe8ff; --up:#5ec8ff; --down:#ff8a8a; --risk:#ff9a9a;
+  --title:#fff; --title-stroke:2px rgba(4,10,20,.60); --title-shadow:0 3px 16px rgba(0,0,0,.5);
+  --panel-border:rgba(150,200,255,.22); --panel-radius:16px;
+  --ink:#eaf4ff; --muted:rgba(220,235,255,.72); --muted-2:rgba(200,220,245,.54);
+  --font-display:var(--sans); --font-body:var(--sans);
+  --grade-stop-0:rgba(6,14,30,.55); --grade-stop-26:rgba(8,18,38,.12);
+  --grade-stop-72:rgba(6,14,30,.36); --grade-stop-100:rgba(2,8,20,.72); --grade-grain:.07;
+  --frame-line:rgba(120,190,255,.28); --frame-glow:rgba(94,200,255,.20); --shine:rgba(94,200,255,.18);
+}
+.tpl-blue .pz-kicker{letter-spacing:5px;}
+.tpl-blue .pz-h1{font-weight:900;}
+
+/*=== emerald ===*/
+.tpl-emerald{
+  --accent:#46e0a8; --accent-ink:#b6f5dc; --up:#46e0a8; --down:#ff9a9a; --risk:#ff9a9a;
+  --title:#fff; --title-stroke:2px rgba(4,16,12,.60); --title-shadow:0 3px 16px rgba(0,0,0,.5);
+  --panel-border:rgba(150,240,200,.22); --panel-radius:16px;
+  --ink:#e8fbf2; --muted:rgba(220,245,235,.72); --muted-2:rgba(200,230,220,.54);
+  --font-display:var(--serif); --font-body:var(--sans);
+  --grade-stop-0:rgba(4,18,14,.55); --grade-stop-26:rgba(6,22,16,.12);
+  --grade-stop-72:rgba(4,16,12,.36); --grade-stop-100:rgba(2,10,8,.72); --grade-grain:.06;
+  --frame-line:rgba(110,230,180,.28); --frame-glow:rgba(70,224,168,.18); --shine:rgba(70,224,168,.18);
+}
+.tpl-emerald .pz-head::after{content:"";position:absolute;left:4px;bottom:-6px;width:64px;height:2px;
+  background:linear-gradient(90deg,var(--accent),transparent);}
+
+/*=== crimson ===*/
+.tpl-crimson{
+  --accent:#ff5e7a; --accent-ink:#ffc2cf; --up:#ff5e7a; --down:#ffd166; --risk:#ffd166;
+  --title:#fff; --title-stroke:2px rgba(20,4,8,.55); --title-shadow:0 3px 18px rgba(0,0,0,.5);
+  --panel-border:rgba(255,160,180,.24); --panel-radius:16px;
+  --ink:#fff0f3; --muted:rgba(255,225,232,.74); --muted-2:rgba(255,210,220,.56);
+  --font-display:var(--sans); --font-body:var(--sans);
+  --grade-stop-0:rgba(24,4,10,.55); --grade-stop-26:rgba(28,6,14,.12);
+  --grade-stop-72:rgba(22,4,10,.38); --grade-stop-100:rgba(16,2,6,.74); --grade-grain:.07;
+  --frame-line:rgba(255,140,165,.30); --frame-glow:rgba(255,94,122,.22); --shine:rgba(255,94,122,.18);
+}
+.tpl-crimson .pz-kicker{letter-spacing:5px;}
+.tpl-crimson .pz-h1{font-weight:900;letter-spacing:2px;}
+
+/*=== minimal ===*/
+.tpl-minimal{
+  --accent:#dfe3ea; --accent-ink:#ffffff; --up:#9ad0ff; --down:#ff9a9a; --risk:#ffb3b3;
+  --title:#fff; --title-stroke:1px rgba(0,0,0,.5); --title-shadow:0 2px 12px rgba(0,0,0,.45);
+  --panel-border:rgba(255,255,255,.22); --panel-radius:14px;
+  --ink:#f2f4f8; --muted:rgba(235,240,248,.78); --muted-2:rgba(215,222,235,.60);
+  --font-display:var(--sans); --font-body:var(--sans);
+  --grade-stop-0:rgba(10,12,16,.42); --grade-stop-26:rgba(10,12,16,.06);
+  --grade-stop-72:rgba(10,12,16,.28); --grade-stop-100:rgba(6,8,12,.60); --grade-grain:.05;
+  --frame-line:rgba(255,255,255,.24); --frame-glow:rgba(255,255,255,.12); --shine:rgba(255,255,255,.14);
+}
+.tpl-minimal .pz-h1{font-weight:300;letter-spacing:3px;}
+.tpl-minimal .pz-kicker{letter-spacing:6px;font-weight:400;}
+.tpl-minimal .pz-glass{background:rgba(var(--panel-color), .46);}

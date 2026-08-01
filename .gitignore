@@ -12,12 +12,30 @@ generated-images/
 .workbuddy/memory/
 .workbuddy/deleted-backup/
 
-# ---- 生成目录里的日志与验证截图（不入库）----
+# ---- 日志 ----
 *.log
-generated-pages/*_shot.png
-generated-pages/*_after.png
-generated-pages/*_compare.png
 
 # ---- 系统 / 编辑器 ----
 .DS_Store
 Thumbs.db
+
+# ---- 海报生成产物(不入库) ----
+tool/output/
+
+# ---- 本地轻量数据库（SQLite，本地状态，不入库）----
+poster.db
+tool/poster.db
+tool/poster.db-journal
+tool/poster.db-wal
+tool/poster.db-shm
+
+# ---- 上传的媒体文件（视频/音频，按海报名落地，本地持久化不入库）----
+tool/media/
+
+# ---- 仓库媒体库（背景图/背景视频/背景音乐，本地持久化，不入库）----
+images/
+music/
+videos/
+
+# ---- 临时端口测试目录（含独立 poster.db 副本，不入库）----
+tool/8034/

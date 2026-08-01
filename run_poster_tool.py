@@ -13,13 +13,14 @@ import sys
 import time
 import webbrowser
 
-# 技能位于「项目级」.workbuddy（D:\Videocut\.workbuddy\skills\...），
-# 从本脚本自身位置推导，避免硬编码用户名/盘符。
+# 工具单一真源位于项目根 tool/（D:\Videocut\tool\），从本脚本自身位置推导，
+# 避免硬编码用户名/盘符。
 HERE = os.path.dirname(os.path.abspath(__file__))  # D:\Videocut
-SERVE = os.path.join(HERE, ".workbuddy", "skills", "poster-9x16", "assets", "serve.py")
+SERVE = os.path.join(HERE, "tool", "serve.py")
 
-# 参数: 可选 [gen_dir] [port]，缺省为项目 generated-pages / 8010
-GEN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "generated-pages")
+# 参数: 可选 [tool_root] [port]，缺省为项目 tool/ / 8010
+# serve.py 以 tool/ 为服务根：内部 /app -> tool/app，/output -> tool/output
+GEN = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "tool")
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8010
 
 if not os.path.exists(SERVE):

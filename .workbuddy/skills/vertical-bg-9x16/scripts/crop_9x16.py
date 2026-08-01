@@ -15,8 +15,8 @@ Usage:
 Origin choices: topleft | topright | bottomleft | bottomright | center
 
 Pillow bootstrap: if PIL is missing for the current interpreter, the script
-re-executes itself with the project venv python (D:\\Videocut\\.venv) which
-already has Pillow installed, so no manual install is needed.
+re-executes itself with a Python that has Pillow (common project venvs, then a
+pip-install fallback), so no manual setup is required.
 """
 import subprocess
 import sys
@@ -29,14 +29,18 @@ def _ensure_pil():
         return
     except ImportError:
         pass
-    # 优先：用项目级 venv 的 python 重新执行本脚本（该 venv 已装好 Pillow）
-    proj_venv = r"D:\Videocut\.venv"
-    if sys.platform.startswith("win"):
-        vpy = os.path.join(proj_venv, "Scripts", "python.exe")
-    else:
-        vpy = os.path.join(proj_venv, "bin", "python")
-    if os.path.exists(vpy):
-        sys.exit(subprocess.run([vpy, *sys.argv]).returncode)
+    # 候选 venv（按优先级尝试，存在才用）：历史项目 venv、WorkBuddy 托管 env
+    candidates = [
+        r"D:\Videocut\.venv",
+        r"C:\Users\0926\.workbuddy\binaries\python\envs\default",
+    ]
+    for venv in candidates:
+        if sys.platform.startswith("win"):
+            vpy = os.path.join(venv, "Scripts", "python.exe")
+        else:
+            vpy = os.path.join(venv, "bin", "python")
+        if os.path.exists(vpy):
+            sys.exit(subprocess.run([vpy, *sys.argv]).returncode)
     # 兜底：当前解释器内安装 Pillow
     subprocess.run([sys.executable, "-m", "pip", "install", "Pillow"], check=True)
 
