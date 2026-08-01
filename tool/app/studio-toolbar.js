@@ -110,8 +110,9 @@
   var elZoom = $('tb-zoom'), elZoomV = $('tb-zoom-v');
   var elColor = $('tb-color'), elAlpha = $('tb-alpha'), elAlphaV = $('tb-alpha-v');
   var elBlur = $('tb-blur'), elBlurV = $('tb-blur-v');
-  var elBgImg = null, elVid = null, elVidInfo = $('tb-vid-info');
-  var elAudio = null, elAudioInfo = $('tb-audio-info');
+  // 提示标签 DOM 可能已被移除，取不到时用空壳对象兜底，避免 .textContent 赋值抛错中断脚本
+  var elBgImg = null, elVid = null, elVidInfo = $('tb-vid-info') || { textContent: '' };
+  var elAudio = null, elAudioInfo = $('tb-audio-info') || { textContent: '' };
   var elJson = $('tb-json'), elRes = $('tb-res'), elMp4 = $('tb-mp4');
   var elStatus = $('tb-status');
 
