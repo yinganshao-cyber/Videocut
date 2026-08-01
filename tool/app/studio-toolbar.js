@@ -76,7 +76,6 @@
           '<div class="tb-h"><span class="dot"></span>背景视频</div>' +
           '<div class="tb-dd" id="tb-vid" data-multiple="1"></div>' +
         '</div>' +
-        '<div class="tb-sub" id="tb-vid-info"></div>' +
       '</div>' +
 
       '<div class="tb-sec">' +
@@ -84,7 +83,6 @@
           '<div class="tb-h"><span class="dot"></span>背景音乐</div>' +
           '<div class="tb-dd" id="tb-audio"></div>' +
         '</div>' +
-        '<div class="tb-sub" id="tb-audio-info"></div>' +
       '</div>' +
 
       '<details class="tb-sec tb-details">' +
