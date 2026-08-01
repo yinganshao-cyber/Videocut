@@ -705,7 +705,7 @@
     return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
   }
 
-  P.composeMP4 = function (files, W, H, onStatus, audioOpts) {
+  P.composeMP4 = function (files, W, H, onStatus, audioOpts, opts) {
     if (audioEl) { try { audioEl.pause(); } catch (_) {} }   // 导出时暂停预览音乐，避免重叠
     return ensureFFmpeg().then(function () {
       var N = files.length;
@@ -796,6 +796,7 @@
           return callCore('READ_FILE', { path: 'out.mp4' });
         });
       }).then(function (data) {
+        if (opts && opts.returnBytes) return data;   // 批量合成：仅返回字节，由调用方拼接/下载
         var blob = new Blob([data], { type: 'video/mp4' });
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
@@ -804,6 +805,52 @@
         for (var i = 0; i < N; i++) { try { callCore('DELETE_FILE', { path: 'v' + i + '.mp4' }); } catch (_) {} }
         try { callCore('DELETE_FILE', { path: 'overlay.png' }); callCore('DELETE_FILE', { path: 'grade.png' }); callCore('DELETE_FILE', { path: 'glassmask.png' }); callCore('DELETE_FILE', { path: 'out.mp4' }); } catch (_) {}
         if (audioOpts && audioOpts.file) { try { callCore('DELETE_FILE', { path: 'bgm' }); } catch (_) {} }
+        URL.revokeObjectURL(url);
+      });
+    });
+  };
+
+  /* ============================================================
+   * 批量合成：把多张海报各自生成的 MP4 片段拼接成一个
+   * 纯视频拼接（音频不拼接，避免各段音频流数/参数不一致导致 concat 失败）。
+   * segments: Uint8Array[]（每张海报的 MP4 字节，分辨率/编码需一致）
+   * ============================================================ */
+  P.concatSegments = function (segments, onStatus, filename) {
+    if (!segments || !segments.length) return Promise.reject(new Error('没有可拼接的片段'));
+    return ensureFFmpeg().then(function () {
+      var chain = Promise.resolve();
+      segments.forEach(function (seg, i) {
+        chain = chain.then(function () {
+          onStatus('写入片段 ' + (i + 1) + '/' + segments.length + '…');
+          var bytes = new Uint8Array(seg);
+          return callCore('WRITE_FILE', { path: 'seg' + i + '.mp4', bytes: bytes }, [bytes.buffer]);
+        });
+      });
+      return chain.then(function () {
+        onStatus('拼接 ' + segments.length + ' 个片段…');
+        var args = [];
+        for (var i = 0; i < segments.length; i++) args.push('-i', 'seg' + i + '.mp4');
+        // 各段分辨率/编码一致（均由 composeMP4 以相同 W/H 输出），用 concat 滤镜串联
+        var filt = '';
+        for (var j = 0; j < segments.length; j++) filt += '[' + j + ':v]';
+        filt += 'concat=n=' + segments.length + ':v=1:a=0[outv]';
+        args.push('-filter_complex', filt, '-map', '[outv]',
+          '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
+          '-movflags', '+faststart', 'out.mp4');
+        pendingProgress = function (r) { if (r > 0 && r < 1) onStatus('进度 ' + Math.round(r * 100) + '%'); };
+        return callCore('EXEC', { args: args }).then(function (res) {
+          pendingProgress = null;
+          if (res.ret !== 0) throw new Error('ffmpeg 退出码 ' + res.ret + '（详见控制台 ffmpeg 日志）');
+          return callCore('READ_FILE', { path: 'out.mp4' });
+        });
+      }).then(function (data) {
+        var blob = new Blob([data], { type: 'video/mp4' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = filename || ('batch_' + tsName() + '.mp4');
+        document.body.appendChild(a); a.click(); a.remove();
+        segments.forEach(function (_, i) { try { callCore('DELETE_FILE', { path: 'seg' + i + '.mp4' }); } catch (_) {} });
+        try { callCore('DELETE_FILE', { path: 'out.mp4' }); } catch (_) {}
         URL.revokeObjectURL(url);
       });
     });

@@ -209,6 +209,18 @@
   }
   .card:hover{transform:translateY(-3px); border-color:var(--accent-line); box-shadow:0 14px 32px rgba(0,0,0,.42);}
   .card.active{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset, 0 0 0 3px var(--accent-soft);}
+  /* 多选选中态：左侧 accent 色条 + 左上角 ✓ 角标，区别于「当前预览」(active 全描边) */
+  .card.selected{border-color:var(--accent); background:var(--accent-soft); box-shadow:inset 3px 0 0 var(--accent);}
+  .card.selected::before{content:"✓"; position:absolute; top:8px; left:8px; width:18px; height:18px; border-radius:50%; background:var(--accent); color:var(--accent-ink); font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; z-index:2;}
+  /* 批量合成栏：历史面板底部，选中≥2 张时出现 */
+  #batchBar{display:none; flex:0 0 auto; align-items:center; gap:10px; padding:11px 14px; border-top:1px solid var(--line-soft); background:var(--surface);}
+  #batchBar.show{display:flex;}
+  #batchBar .bsel{font-size:12px; color:var(--muted); white-space:nowrap;}
+  #batchBar .bsel b{color:var(--accent);}
+  #batchBar .bstatus{flex:1 1 auto; min-width:0; font-size:11.5px; color:var(--muted-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  #batchBar .bbtn{margin-left:auto; white-space:nowrap; background:var(--accent); color:var(--accent-ink); border:0; padding:8px 14px; border-radius:9px; font-size:12.5px; font-weight:700; cursor:pointer; transition:.18s; box-shadow:0 6px 16px rgba(0,0,0,.35);}
+  #batchBar .bbtn:hover{filter:brightness(1.08);}
+  #batchBar .bbtn:disabled{opacity:.6; cursor:progress;}
   .card .badge{
     position:absolute; top:0; right:0; background:var(--accent); color:var(--accent-ink);
     font-size:10px; font-weight:700; letter-spacing:.5px; padding:3px 9px; border-bottom-left-radius:9px;
@@ -542,6 +554,11 @@
         </button>
       </div>
       <div id="cards"></div>
+      <div id="batchBar">
+        <span class="bsel">已选 <b id="bselN">0</b> 张</span>
+        <span class="bstatus" id="bstatus"></span>
+        <button id="batchMp4" class="bbtn" type="button">批量合成 MP4</button>
+      </div>
       <div id="err"></div>
     </aside>
   </main>
@@ -553,6 +570,8 @@
   var current = null;
   var view = "history";          // "history" = 历史生成记录 / "templates" = 模板库
   var currentTemplate = null;    // 模板视图下当前选中的模板文件
+  var selectedNames = [];        // 多选：已选中海报名数组（点击顺序）
+  var lastAnchor = -1;           // Shift 范围选择锚点（posters 数组索引）
 
   function esc(s){
     return String(s==null?"":s).replace(/[&<>"']/g, function(c){
@@ -630,6 +649,8 @@
   }
 
   function renderHistory(){
+    // 重渲染时剔除已不存在的选中项（如刚删除）
+    selectedNames = selectedNames.filter(function (n) { return posters.some(function (p) { return p.name === n; }); });
     var grid = document.getElementById("cards");
     var empty = document.getElementById("viewerEmpty");
     var viewer = document.getElementById("viewer");
@@ -644,10 +665,10 @@
     empty.style.display = "none";
 
     grid.innerHTML = "";
-    posters.forEach(function(p){
+    posters.forEach(function(p, idx){
       var card = document.createElement("div");
       card.dataset.name = p.name;
-      card.className = "card" + (p.name === current ? " active" : "");
+      card.className = "card" + (p.name === current ? " active" : "") + (selectedNames.indexOf(p.name) >= 0 ? " selected" : "");
       var d = new Date((p.mtime||0) * 1000);
       var ds = isNaN(d) ? "" : d.toLocaleString("zh-CN", {hour12:false});
       card.innerHTML =
@@ -658,9 +679,12 @@
           '<a href="/output/' + encodeURIComponent(p.name) + '" target="_blank" rel="noopener">↗ 新窗口打开</a>' +
           '<button type="button" class="c-del" data-name="' + esc(p.name) + '">删除</button>' +
         '</div>';
+      // 多选：Ctrl/⌘ 逐个切换；Shift 范围选择；普通点击打开预览并清空选择
       card.addEventListener("click", function(e){
         if(e.target.closest("a") || e.target.closest(".c-del")) return;
-        openPoster(p.name);
+        if (e.ctrlKey || e.metaKey) { toggleSelect(p.name, idx); }
+        else if (e.shiftKey) { selectRange(idx); }
+        else { clearSelection(); openPoster(p.name); }
       });
       var delBtn = card.querySelector(".c-del");
       delBtn.addEventListener("click", function(e){
@@ -675,6 +699,7 @@
       current = posters[0].name;
     }
     openPoster(current);
+    updateSelection();   // 同步批量栏显隐与选中计数
   }
 
   /* 视图分发：历史 / 模板库 */
@@ -745,6 +770,111 @@
     });
   }
 
+  /* ===== 历史记录多选 + 批量合成 MP4 ===== */
+  function toggleSelect(name, idx){
+    var i = selectedNames.indexOf(name);
+    if (i >= 0) selectedNames.splice(i, 1);
+    else selectedNames.push(name);
+    lastAnchor = idx;
+    updateSelection();
+  }
+  function selectRange(idx){
+    if (lastAnchor < 0) lastAnchor = idx;
+    var a = Math.min(lastAnchor, idx), b = Math.max(lastAnchor, idx);
+    for (var k = a; k <= b; k++) {
+      var nm = posters[k] && posters[k].name;
+      if (nm && selectedNames.indexOf(nm) < 0) selectedNames.push(nm);
+    }
+    updateSelection();
+  }
+  function clearSelection(){
+    selectedNames = [];
+    lastAnchor = -1;
+    updateSelection();
+  }
+  function updateSelection(){
+    document.querySelectorAll("#cards .card").forEach(function(c){
+      c.classList.toggle("selected", selectedNames.indexOf(c.dataset.name) >= 0);
+    });
+    var bar = document.getElementById("batchBar");
+    var n = selectedNames.length;
+    document.getElementById("bselN").textContent = n;
+    if (n >= 2) bar.classList.add("show"); else bar.classList.remove("show");
+  }
+  function tsName(){
+    var d = new Date(), p = function (x) { return (x < 10 ? "0" : "") + x; };
+    return "" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+  // 等隐藏 iframe 的 __poster 桥就绪（含 composeMP4 / getVideos / getConfig）
+  function waitBridge(f, cb, onErr){
+    var tries = 0;
+    var iv = setInterval(function () {
+      var b = f.contentWindow && f.contentWindow.__poster;
+      if (b && b.composeMP4 && b.getVideos && b.getConfig) {
+        clearInterval(iv); cb(b);
+      } else if (++tries > 80) {
+        clearInterval(iv); if (onErr) onErr(new Error("海报桥未就绪"));
+      }
+    }, 100);
+  }
+  function batchCompose(){
+    if (selectedNames.length < 2) return;
+    var btn = document.getElementById("batchMp4");
+    btn.disabled = true;
+    var names = selectedNames.slice();
+    var W = 1080, H = 1920;           // 批量统一 9:16 尺寸，保证各段可拼接
+    var segs = [];
+    var status = function (m) { document.getElementById("bstatus").textContent = m; };
+    // 复用单个离屏 iframe，逐张加载合成，避免重复加载 ffmpeg 内核
+    var f = document.createElement("iframe");
+    f.style.cssText = "position:absolute;left:-20000px;top:0;width:390px;height:693px;border:0;background:#000;";
+    document.body.appendChild(f);
+    function cleanup(){ try { document.body.removeChild(f); } catch (_) {} }
+    function fail(err){ status("合成失败：" + (err && err.message ? err.message : err)); btn.disabled = false; cleanup(); }
+    function finish(){
+      var real = segs.filter(Boolean);
+      if (!real.length) { status("无可导出片段（所选海报均缺少背景视频）"); btn.disabled = false; cleanup(); return; }
+      status("拼接 " + real.length + " 个片段…");
+      var v = document.getElementById("viewer");
+      var b = v.contentWindow && v.contentWindow.__poster;
+      if (!b || !b.concatSegments) { status("合成引擎不可用，请刷新页面"); btn.disabled = false; cleanup(); return; }
+      Promise.resolve(b.concatSegments(real, status, "batch_" + names.length + "posters_" + tsName() + ".mp4"))
+        .then(function () { status("批量 MP4 已下载 ✓"); })
+        .catch(function (err) { status("拼接失败：" + (err && err.message ? err.message : err)); })
+        .then(function () { btn.disabled = false; cleanup(); });
+    }
+    function step(i){
+      if (i >= names.length) { finish(); return; }
+      status("合成第 " + (i + 1) + "/" + names.length + " 张：" + names[i]);
+      f.onload = function () {
+        waitBridge(f, function (b) {
+          // 视频来源：历史海报的 output HTML 用 POSTER.bg.sources（相对路径）自渲染，
+          // bridge 的 videoFiles 通常为空，故优先从 POSTER.bg.sources 取并在 iframe 上下文绝对化
+          var cfg = b.getConfig() || {};
+          var bg = cfg.bg || {};
+          var rels = (bg && Array.isArray(bg.sources)) ? bg.sources : [];
+          var vids = rels.map(function (rel) {
+            try { return new URL(rel, f.src).href; } catch (_) { return rel; }
+          }).filter(Boolean);
+          // 若 bridge 内部已通过 setVideoFiles 设置过（用户选过/保存过），优先用其绝对 URL
+          var baked = (b.getVideos && b.getVideos()) || [];
+          if (baked.length) vids = baked.map(function (x) {
+            return (typeof x === "string") ? x : (x.url || x.file);
+          }).filter(Boolean);
+          if (!vids.length) { status("跳过（无背景视频）：" + names[i]); segs.push(null); step(i + 1); return; }
+          // 批量合成不拼接音频（各段音频流参数可能不一致），纯视频片段
+          Promise.resolve(b.composeMP4(vids, W, H, status, null, { returnBytes: true }))
+            .then(function (bytes) { if (bytes) segs.push(bytes); step(i + 1); })
+            .catch(function (err) { status("第 " + (i + 1) + " 张合成失败：" + (err && err.message ? err.message : err)); step(i + 1); });
+        }, fail);
+      };
+      f.onerror = function () { fail(new Error("加载失败：" + names[i])); };
+      f.src = "/output/" + encodeURIComponent(names[i]);
+    }
+    step(0);
+  }
+  document.getElementById("batchMp4").addEventListener("click", batchCompose);
+
   var refreshBtn = document.getElementById("refresh");
   refreshBtn.addEventListener("click", function(){
     refreshBtn.classList.add("spin");
@@ -758,9 +888,11 @@
     if(view === "templates"){
       document.getElementById("histTitle").textContent = "模板库";
       toggleView.textContent = "生成记录";
+      document.getElementById("batchBar").classList.remove("show");   // 模板库视图不显示批量合成
     } else {
       document.getElementById("histTitle").textContent = "历史生成记录";
       toggleView.textContent = "查看模板";
+      updateSelection();
     }
   }
   toggleView.addEventListener("click", function(){
