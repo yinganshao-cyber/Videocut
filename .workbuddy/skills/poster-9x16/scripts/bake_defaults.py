@@ -8,8 +8,8 @@ poster-9x16 · 把「工具可调节参数」作为默认值烘焙进生成的�
   - 字体缩放   (--font-pct, 百分比, 0=原始)
   - 背景缩放   (--bg-zoom, 百分比)
   - 玻璃框     (--panel-color "r,g,b" / --panel-alpha 0-100 / --panel-blur px)
-  - 背景视频   (--videos ... 或 --auto-videos DIR 自动挑选，总时长严格落在 10s<总时长<=20s)
-  - 背景音乐   (--audio ... 或 --auto-audio DIR 自动选一首)
+  - 背景视频   (--videos ... 或 --auto-videos DIR 自动挑选；可用 --video-keywords 按文件名关键词筛选，总时长 ≥ 10s)
+  - 背景音乐   (--audio ... 或 --auto-audio DIR 自动选一首；可用 --audio-keywords 按文件名关键词筛选)
 
 机制：
   1) 在 </head> 前注入 <style id="baked-defaults">:root{...}</style>，使第一帧即应用默认值（无闪动）。
@@ -21,8 +21,8 @@ poster-9x16 · 把「工具可调节参数」作为默认值烘焙进生成的�
 
 用法示例：
   python bake_defaults.py --html tool/output/my_poster.html --name my_poster \
-      --font-pct 6 --bg-zoom 6 --panel-color "0,0,0" --panel-alpha 54 --panel-blur 10 \
-      --auto-videos generated_videos --auto-audio generated-music
+      --font-pct 14 --bg-zoom 6 --panel-color "0,0,0" --panel-alpha 54 --panel-blur 10 \
+      --auto-videos videos --video-keywords 金 暖 gold --auto-audio music --audio-keywords 金 暖 gold
 """
 import argparse
 import itertools
@@ -102,19 +102,31 @@ def probe_duration(path, ffprobe_exe=None):
     return None
 
 
-def pick_auto_videos(dirpath, min_total=10.0, max_total=20.0, max_clips=6, ffprobe_exe=None):
-    """自动挑选背景视频，使总时长严格落在 (min_total, max_total]（默认 10s<总时长<=20s）。
+def pick_auto_videos(dirpath, min_total=10.0, max_total=20.0, max_clips=6, ffprobe_exe=None, keywords=None):
+    """自动挑选背景视频，使总时长落在 [min_total, max_total]（默认 ≥10s 且 ≤20s）。
 
     策略：
-      - 优先选「单段时长」就落在 (min,max] 的片段（最接近 10s）；
-      - 否则对候选片段做子集搜索，挑出总和落在 (min,max] 且最接近 min 的组合（多选）；
+      - 先用 keywords 按「文件名」过滤（仅保留名含关键词的片段）；无匹配则回退全量并告警；
+      - 优先选「单段时长」就落在 [min,max] 的片段（最接近 min_total）；
+      - 否则对候选片段做子集搜索，挑出总和落在 [min,max] 且最接近 min 的组合（多选）；
       - 兜底：无法精确落入时，贪心累加短片段至不超过 max_total 的最大组合。
     时长优先用 ffprobe 精确探测，无 ffprobe 时回退纯 Python 解析 mp4。
     """
+    floor = min_total - 0.5  # 允许 0.5s 误差，使「刚好 10s」也被接受（总时长 ≥ 10s）
     if not os.path.isdir(dirpath):
         return []
     clips = [os.path.join(dirpath, f) for f in sorted(os.listdir(dirpath))
              if f.lower().endswith((".mp4", ".mov", ".webm", ".m4v"))]
+    if keywords:
+        kws = [k.lower() for k in keywords if k]
+        if kws:
+            matched = [c for c in clips if any(kw in os.path.basename(c).lower() for kw in kws)]
+            if matched:
+                clips = matched
+                print("  [视频] 按名称关键词 %s 命中 %d 个: %s"
+                      % (kws, len(clips), ", ".join(os.path.basename(c) for c in clips)))
+            else:
+                print("  [视频] 警告：关键词 %s 无匹配，回退到全量目录" % kws)
     dur_map = []
     for c in clips:
         d = probe_duration(c, ffprobe_exe=ffprobe_exe)
@@ -126,10 +138,10 @@ def pick_auto_videos(dirpath, min_total=10.0, max_total=20.0, max_clips=6, ffpro
     if not usable:
         return []
     # 1) 单段即落在区间 -> 选最接近 min_total 的一段
-    in_range = sorted([(c, d) for c, d in usable if min_total < d <= max_total], key=lambda x: x[1])
+    in_range = sorted([(c, d) for c, d in usable if floor <= d <= max_total], key=lambda x: x[1])
     if in_range:
         return [in_range[0][0]]
-    # 2) 多选组合：子集搜索落在 (min,max] 且总和最小（刚好超过 min_total）
+    # 2) 多选组合：子集搜索落在 [min,max] 且总和最小（刚好超过 min_total）
     usable.sort(key=lambda x: x[1])  # 短片段优先，便于控制总量
     paths = [c for c, _ in usable]
     durs = [d for _, d in usable]
@@ -138,7 +150,7 @@ def pick_auto_videos(dirpath, min_total=10.0, max_total=20.0, max_clips=6, ffpro
     for k in range(1, limit + 1):
         for combo in itertools.combinations(range(len(paths)), k):
             s = sum(durs[i] for i in combo)
-            if min_total < s <= max_total:
+            if floor <= s <= max_total:
                 candidates.append((s, combo))
     if candidates:
         candidates.sort(key=lambda x: x[0])
@@ -150,18 +162,27 @@ def pick_auto_videos(dirpath, min_total=10.0, max_total=20.0, max_clips=6, ffpro
         if total + d <= max_total:
             total += d
             chosen.append(c)
-        if total >= min_total:
+        if total >= floor:
             break
     if chosen:
         return chosen
     return [paths[0]]
 
 
-def pick_auto_audio(dirpath):
+def pick_auto_audio(dirpath, keywords=None):
     if not os.path.isdir(dirpath):
         return ""
     music = [os.path.join(dirpath, f) for f in sorted(os.listdir(dirpath))
              if f.lower().endswith((".mp3", ".wav", ".ogg", ".m4a"))]
+    if keywords:
+        kws = [k.lower() for k in keywords if k]
+        if kws:
+            matched = [m for m in music if any(kw in os.path.basename(m).lower() for kw in kws)]
+            if matched:
+                print("  [音频] 按名称关键词 %s 命中 %d 个，取首个: %s"
+                      % (kws, len(matched), os.path.basename(matched[0])))
+                return matched[0]
+            print("  [音频] 警告：关键词 %s 无匹配，回退到全量目录" % kws)
     return music[0] if music else ""
 
 
@@ -176,8 +197,10 @@ def main():
     ap.add_argument("--panel-blur", type=int, default=8, help="玻璃框模糊 px")
     ap.add_argument("--videos", nargs="*", default=[], help="显式指定背景视频文件")
     ap.add_argument("--audio", default="", help="显式指定背景音乐文件")
-    ap.add_argument("--auto-videos", default="", help="从该目录自动挑选视频，总时长严格落在 10s<总时长<=20s")
+    ap.add_argument("--auto-videos", default="", help="从该目录自动挑选视频，总时长 ≥10s 且 ≤20s")
+    ap.add_argument("--video-keywords", nargs="*", default=[], help="按视频文件名关键词筛选（色系/内容），仅选用名含这些词的文件")
     ap.add_argument("--auto-audio", default="", help="从该目录自动挑选一首背景音乐")
+    ap.add_argument("--audio-keywords", nargs="*", default=[], help="按音频文件名关键词筛选（色系/内容），仅选用名含这些词的文件")
     ap.add_argument("--ffprobe", default="", help="自定义 ffprobe 可执行文件路径（缺省自动探测 PATH / D:\\ffmpeg\\bin）")
     args = ap.parse_args()
 
@@ -188,7 +211,8 @@ def main():
     # ---- 收集背景视频（仅保存原始路径，不复制）----
     videos = list(args.videos)
     if not videos and args.auto_videos:
-        videos = pick_auto_videos(args.auto_videos, ffprobe_exe=args.ffprobe or None)
+        videos = pick_auto_videos(args.auto_videos, ffprobe_exe=args.ffprobe or None,
+                                  keywords=args.video_keywords or None)
     video_urls = []
     for i, v in enumerate(videos):
         v = os.path.abspath(v)
@@ -201,7 +225,7 @@ def main():
     # ---- 收集背景音乐（仅保存原始路径，不复制）----
     audio = args.audio
     if not audio and args.auto_audio:
-        audio = pick_auto_audio(args.auto_audio)
+        audio = pick_auto_audio(args.auto_audio, keywords=args.audio_keywords or None)
     audio_url = ""
     if audio:
         audio = os.path.abspath(audio)
