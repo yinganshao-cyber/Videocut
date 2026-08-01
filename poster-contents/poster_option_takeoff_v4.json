@@ -1,0 +1,24 @@
+{
+  "kicker": "OPTION · 风险封顶",
+  "title1": "高杠杆不等于高风险，",
+  "title2": "亏损最多只是权利金",
+  "subtitle": "不用补仓、不被强平，期权买方把最坏结果提前锁死",
+  "chartLabel": "个股期权风险控制能力",
+  "bars": [
+    {"lab": "最大亏损", "v": 92},
+    {"lab": "无强平", "v": 96},
+    {"lab": "无补仓", "v": 96}
+  ],
+  "tableLabel": "最坏情况对比：期权 vs 买股票",
+  "tableHead": ["行情表现", "个股期权结果", "全款买股票结果"],
+  "tableRows": [
+    ["上涨「10%」", "到手「10万」", "赚「0.5万」"],
+    ["上涨「20%」", "到手「20万」", "赚「1万」"],
+    ["股价翻倍", "到手「100万」", "赚「5万」"],
+    ["股价大跌", "最大亏「5-10万」权利金", "可能深套、爆仓、割肉"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为金融科普示例，不构成投资建议。个股期权属于高风险衍生品，权利金可能全部损失，杠杆在放大收益的同时也会放大风险，实际操作需结合标的、到期时间、行权价等因素，请咨询持牌投资顾问。",
+  "tags": ["个股期权", "亏损封顶", "不爆仓"],
+  "customCss": ".pz-content.tpl-green{--accent:#f43f5e;--accent-2:#e11d48;--accent-3:#be123c;--accent-deep:#881337;--accent-ink:#ffe4e6;--sage:#fda4af;--up:#f43f5e;--risk:#fb923c;--panel-border:rgba(244,63,94,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#2a0812 0%,#18050b 44%,#0c0205 74%,#050102 100%)}.pz-bar .fill{background:linear-gradient(90deg,#881337 0%,#be123c 42%,#e11d48 76%,#f43f5e 100%);box-shadow:0 0 10px rgba(244,63,94,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(244,63,94,.08);border-bottom:1px solid rgba(244,63,94,.25)}.pz-sky svg g{fill:#7c152f}.pz-sky svg g[stroke]{stroke:#7c152f}"
+}

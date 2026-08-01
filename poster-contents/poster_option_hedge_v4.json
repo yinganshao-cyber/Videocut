@@ -1,0 +1,25 @@
+{
+  "kicker": "RISK CONTROL · 二选一",
+  "title1": "继续硬扛，",
+  "title2": "还是期权对冲？",
+  "subtitle": "同样「100万」仓位，两种完全不同的结局",
+  "chartLabel": "两种策略风险对比",
+  "bars": [
+    {"lab": "硬扛风险", "v": 28},
+    {"lab": "对冲安全", "v": 95},
+    {"lab": "对冲成本", "v": 85},
+    {"lab": "对冲收益", "v": 92}
+  ],
+  "tableLabel": "下跌「20%」时的真实账单",
+  "tableHead": ["结果", "硬扛 100 万股票", "买入期权保护"],
+  "tableRows": [
+    ["已浮盈「30万」", "全部暴露在回撤中", "「30万」已落袋"],
+    ["再涨「20%」", "赚「20万」", "同样赚「20万」"],
+    ["下跌「20%」", "亏「20万」", "仅亏「5万」"],
+    ["最终净盈亏", "从+30万变+10万", "从+30万变+25万"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本对比仅说明风险对冲逻辑，并非预测市场走势。个股期权存在流动性、对手方、时间价值损耗等风险，投资者应在了解产品特性后理性决策。",
+  "tags": ["回撤控制", " downside 保护", "盈亏对比"],
+  "customCss": ".pz-content.tpl-green{--accent:#fb7185;--accent-2:#f43f5e;--accent-3:#e11d48;--accent-deep:#881337;--accent-ink:#ffe4e6;--sage:#fda4af;--up:#fb7185;--down:var(--muted);--risk:#fbbf24;--panel-border:rgba(251,113,133,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#310812 0%,#1c0509 44%,#100205 74%,#060102 100%)}.pz-bar .fill{background:linear-gradient(90deg,#881337 0%,#e11d48 42%,#fb7185 76%,#ffe4e6 100%);box-shadow:0 0 10px rgba(251,113,133,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(251,113,133,.08);border-bottom:1px solid rgba(251,113,133,.25)}.pz-sky svg g{fill:#9f1239}.pz-sky svg g[stroke]{stroke:#9f1239}"
+}

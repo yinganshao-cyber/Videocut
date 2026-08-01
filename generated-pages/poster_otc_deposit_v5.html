@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>poster_otc_deposit_v5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Noto+Sans+SC:wght@300;400;500;700;900&family=ZCOOL+XiaoWei&family=ZCOOL+QingKe+HuangYou&family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --font-scale:1;
+    /* 背景玻璃框（默认暗场半透明冷绿玻璃）— 由控制面板实时调整 */
+    --panel-color:12,26,22; --panel-alpha:.38; --panel-blur:11px;
+    --panel:rgba(var(--panel-color), var(--panel-alpha));
+    --accent:#5ce0ab;
+    --serif:"Noto Serif SC","Songti SC",serif;
+    --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    --mono:"Chakra Petch","Noto Sans SC",monospace;
+    --bg-zoom:1;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;overflow:hidden;background:#03100b;font-family:var(--sans);
+    display:flex;align-items:center;justify-content:center;-webkit-font-smoothing:antialiased;}
+
+  .poster{position:relative;width:684px;height:1216px;overflow:hidden;
+    background:
+      radial-gradient(125% 80% at 50% -10%, #122019 0%, #0a1310 44%, #060c0a 74%, #040705 100%);
+    box-shadow:0 24px 70px rgba(0,0,0,.55);}
+
+  /* 背景层：图片层 + 视频层（显示控制交由海报工具外壳工具栏） */
+  #bgImage{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;display:none;transform:scale(var(--bg-zoom));transform-origin:center;}
+  #bgVideos{position:absolute;inset:0;z-index:0;display:none;}
+  #bgVideos video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s ease;background:#000;transform:scale(var(--bg-zoom));transform-origin:center;}
+
+  /* 精致装饰：细网格 + 竖向翡翠光带 + 香港天际线剪影 */
+  .pz-grid{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.5;
+    background-image:
+      linear-gradient(rgba(150,210,190,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(150,210,190,.04) 1px, transparent 1px);
+    background-size:56px 56px, 56px 56px;
+    -webkit-mask-image:radial-gradient(120% 90% at 50% 30%, #000 40%, transparent 100%);
+            mask-image:radial-gradient(120% 90% at 50% 30%, #000 40%, transparent 100%);}
+  .pz-sky{position:absolute;left:0;right:0;bottom:0;z-index:1;pointer-events:none;opacity:.16;
+    display:flex;align-items:flex-end;justify-content:center;}
+  .pz-sky svg{width:100%;height:340px;display:block;}
+  /* 边角框 */
+  .pz-frame{position:absolute;inset:18px;z-index:1;pointer-events:none;}
+  .pz-frame span{position:absolute;width:22px;height:22px;border:2px solid rgba(170,215,200,.3);}
+  .pz-frame .tl{top:0;left:0;border-right:none;border-bottom:none;}
+  .pz-frame .tr{top:0;right:0;border-left:none;border-bottom:none;}
+  .pz-frame .bl{bottom:0;left:0;border-right:none;border-top:none;}
+  .pz-frame .br{bottom:0;right:0;border-left:none;border-top:none;}
+
+  .pz-ovl{position:absolute;inset:0;z-index:2;pointer-events:none;
+    background:linear-gradient(180deg, rgba(3,18,12,.46) 0%, rgba(3,18,12,.06) 24%, rgba(3,18,12,.30) 70%, rgba(2,12,8,.74) 100%);}
+  .pz-vignette{position:absolute;inset:0;z-index:2;pointer-events:none;
+    background:radial-gradient(120% 95% at 50% 38%, transparent 55%, rgba(2,10,7,.55) 100%);}
+  .pz-grain{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.06;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+
+  /* 周期性浅流光：两层极淡对角柔光交替扫过（绿黑主题、克制不抢戏）*/
+  .pz-shine{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden;}
+  .pz-shine::before, .pz-shine::after{content:"";position:absolute;inset:-45%;
+    background-size:300% 300%;filter:blur(2px);}
+  .pz-shine::before{
+    background-image:linear-gradient(115deg, transparent 45%, rgba(183,255,229,.08) 50%, transparent 55%);
+    background-position:130% 0;animation:pz-sheen 7s ease-in-out infinite;}
+  .pz-shine::after{
+    background-image:linear-gradient(70deg, transparent 46%, rgba(126,232,192,.06) 50%, transparent 54%);
+    background-position:-30% 100%;animation:pz-sheen2 11s ease-in-out infinite;}
+  @keyframes pz-sheen{
+    0%{background-position:130% 0;opacity:0;}
+    14%{opacity:1;}
+    54%{background-position:-30% 100%;opacity:0;}
+    100%{background-position:-30% 100%;opacity:0;}
+  }
+  @keyframes pz-sheen2{
+    0%{background-position:-30% 100%;opacity:0;}
+    16%{opacity:.9;}
+    60%{background-position:130% 0;opacity:0;}
+    100%{background-position:130% 0;opacity:0;}
+  }
+  /* 导出 / 截图时冻结为静态淡光，避免抓到动画中间帧 */
+  .pz-nomotion .pz-shine::before, .pz-nomotion .pz-shine::after{animation:none;opacity:.5;background-position:60% 0;}
+
+  /* ===== 共享组件（颜色 / 字体由模板变量驱动；默认 = 翡翠绿黑）===== */
+  .pz-content{position:relative;z-index:3;height:100%;padding:62px 46px 40px;
+    display:flex;flex-direction:column;gap:18px;
+    --accent:#5ce0ab; --accent-2:#2bbf94; --accent-3:#1f9e8f; --accent-deep:#0e5e52; --accent-ink:#dcf7ec; --sage:#9fc2b3;
+    --up:#5ce0ab; --down:var(--muted); --risk:#ffb05c;
+    --title:#f1fff8; --title-stroke:1.5px rgba(3,16,11,.7); --title-shadow:0 4px 22px rgba(0,0,0,.55);
+    --panel-border:rgba(150,210,190,.16); --panel-radius:16px;
+    --ink:#e9f4ef; --muted:rgba(233,244,239,.70); --muted-2:rgba(233,244,239,.48);
+    --font-display:var(--serif); --font-body:var(--sans);
+    padding-left:52px;}
+
+  /* 玻璃窗（透明 + 模糊的文字块）*/
+  .pz-glass{background:var(--panel);border:1px solid var(--panel-border);border-radius:var(--panel-radius);
+    backdrop-filter:blur(var(--panel-blur));-webkit-backdrop-filter:blur(var(--panel-blur));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07), 0 18px 40px rgba(0,0,0,.32);}
+
+  .pz-head{padding:2px 2px 6px;position:relative;}
+  .pz-kicker{font-family:var(--mono);font-size:calc(15px * var(--font-scale));letter-spacing:3px;font-weight:600;color:var(--accent);
+    text-transform:uppercase;margin-bottom:18px;display:flex;align-items:center;gap:10px;
+    text-shadow:0 2px 8px rgba(0,0,0,.5);}
+  .pz-kicker::before{content:"";width:24px;height:1px;background:var(--accent);display:inline-block;box-shadow:0 0 8px var(--accent);}
+  .pz-kicker .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);margin-left:2px;}
+  .pz-h1{font-family:var(--font-display);font-weight:900;font-size:calc(60px * var(--font-scale));line-height:1.12;letter-spacing:1px;color:var(--title);
+    -webkit-text-stroke:var(--title-stroke);paint-order:stroke fill;text-shadow:var(--title-shadow);margin:0;}
+  .pz-h1 .row{display:block;}
+  .pz-h1 .accent{color:var(--accent);}
+  .pz-h1 .sub{display:block;margin-top:16px;font-family:var(--font-body);font-weight:300;font-size:calc(24px * var(--font-scale));
+    letter-spacing:4px;color:var(--title);-webkit-text-stroke:0;paint-order:fill;text-shadow:var(--title-shadow);}
+  .pz-head::after{content:"";position:absolute;left:2px;bottom:-4px;width:72px;height:2px;
+    background:linear-gradient(90deg,var(--accent),transparent);box-shadow:0 0 10px var(--accent);}
+
+  .pz-seclabel{font-size:calc(16px * var(--font-scale));letter-spacing:3px;color:var(--accent);font-weight:600;margin-bottom:16px;
+    display:flex;align-items:center;gap:10px;font-family:var(--sans);}
+  .pz-seclabel::before{content:"";width:9px;height:9px;background:var(--accent);transform:rotate(45deg);
+    border-radius:1px;display:inline-block;box-shadow:0 0 8px var(--accent);}
+  .pz-seclabel .en{font-family:var(--mono);font-size:calc(11px * var(--font-scale));letter-spacing:2px;color:var(--muted-2);font-weight:400;margin-left:auto;text-transform:uppercase;}
+
+  /* 图表：条形优势指数 */
+  .pz-bars{padding:18px 22px;display:flex;flex-direction:column;gap:15px;}
+  .pz-bar{display:grid;grid-template-columns:108px 1fr;align-items:center;gap:14px;}
+  .pz-bar .lab{font-size:calc(16px * var(--font-scale));color:var(--ink);white-space:nowrap;font-weight:500;}
+  .pz-bar .track{position:relative;height:14px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.05);}
+  .pz-bar .track::before{content:"";position:absolute;inset:0;
+    background-image:repeating-linear-gradient(90deg, rgba(255,255,255,.10) 0 1px, transparent 1px 38px);}
+  .pz-bar .fill{position:relative;height:100%;border-radius:3px;min-width:24px;
+    background:linear-gradient(90deg,#0f6f63 0%,#1f9e8f 42%,#3fd6a6 76%,#bdf6df 100%);
+    box-shadow:0 0 10px rgba(63,214,166,.28), inset 0 1px 0 rgba(255,255,255,.22);
+    display:flex;align-items:center;justify-content:flex-end;padding-right:8px;
+    color:#04231a;font-family:var(--mono);font-weight:700;font-size:calc(12px * var(--font-scale));}
+
+  /* 表格：权益对比 */
+  .pz-table-sec{padding:18px 22px;}
+  .pz-table{width:100%;border-collapse:collapse;font-size:calc(15px * var(--font-scale));}
+  .pz-table thead th{font-family:var(--mono);font-weight:700;letter-spacing:.5px;font-size:calc(13.5px * var(--font-scale));
+    color:var(--accent-ink);text-transform:uppercase;padding:11px 12px;text-align:left;
+    background:rgba(92,224,171,.07);
+    border-bottom:1px solid rgba(92,224,171,.22);
+    border-radius:6px 6px 0 0;}
+  .pz-table thead th:first-child{color:var(--muted);background:transparent;text-transform:none;font-family:var(--sans);border-bottom:1px solid rgba(92,224,171,.22);}
+  .pz-table tbody td{padding:12px;border-top:1px solid var(--panel-border);color:var(--ink);vertical-align:top;line-height:1.45;}
+  .pz-table tbody td:first-child{color:var(--muted);font-weight:500;white-space:nowrap;}
+  .pz-table tbody td.good{color:var(--accent-ink);font-weight:500;}
+  .pz-table tbody td.weak{color:var(--down);}
+  .pz-table tbody tr td:first-child{border-left:2px solid rgba(120,255,205,.35);}
+
+  /* 底部申明 / 补充 / 备注栏 */
+  .pz-notes{padding:16px 22px 18px;display:flex;flex-direction:column;gap:12px;margin-top:auto;}
+  .pz-notes .pz-seclabel{margin-bottom:8px;}
+  .pz-notes p{font-size:calc(14px * var(--font-scale));line-height:1.7;color:var(--muted);font-weight:300;margin:0;
+    letter-spacing:.3px;}
+  .pz-notes .tags{display:flex;flex-wrap:wrap;gap:8px;}
+  .pz-tag{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;
+    border:1px solid rgba(159,194,179,.35);background:transparent;color:var(--sage);
+    font-size:calc(13px * var(--font-scale));letter-spacing:.5px;white-space:nowrap;}
+  .pz-tag::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--sage);}
+
+  /* 数字高亮（copy-rewriter 用「」包裹）*/
+  .pz-num{color:var(--accent);font-weight:700;font-family:var(--font-display);}
+
+  /* 入场动画（导出 / 叠加时由 .pz-nomotion 关闭，避免 html-to-image 抓到动画中间帧）*/
+  @keyframes pz-rise{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:none;}}
+  .pz-content > *{animation:pz-rise .55s cubic-bezier(.2,.7,.2,1) both;}
+  .pz-content > *:nth-child(1){animation-delay:.04s;}
+  .pz-content > *:nth-child(2){animation-delay:.12s;}
+  .pz-content > *:nth-child(3){animation-delay:.20s;}
+  .pz-content > *:nth-child(4){animation-delay:.28s;}
+  .pz-content > *:nth-child(5){animation-delay:.36s;}
+  .pz-content > *:nth-child(n+6){animation-delay:.44s;}
+  .pz-nomotion .pz-content > *{animation:none !important;}
+
+  /* ================= 翡翠绿黑（template4 单模板） ================= */
+  .tpl-green{
+    --accent:#5ce0ab; --accent-2:#2bbf94; --accent-3:#1f9e8f; --accent-deep:#0e5e52; --accent-ink:#dcf7ec; --sage:#9fc2b3;
+    --up:#5ce0ab; --down:var(--muted); --risk:#ffb05c;
+    --title:#f1fff8; --title-stroke:1.5px rgba(3,16,11,.7); --title-shadow:0 4px 22px rgba(0,0,0,.55);
+    --panel-border:rgba(150,210,190,.16); --panel-radius:16px;
+    --ink:#e9f4ef; --muted:rgba(233,244,239,.70); --muted-2:rgba(233,244,239,.48);
+    --font-display:var(--serif); --font-body:var(--sans);
+  }
+</style>
+</head>
+<body>
+
+<div class="poster" id="poster">
+  <div id="bgImage"></div>
+  <div id="bgVideos"></div>
+  <div class="pz-grid"></div>
+  <div class="pz-shine"></div>
+  <div class="pz-sky">
+    <svg viewBox="0 0 684 340" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+      <g fill="#2a7d6a">
+        <rect x="20" y="180" width="34" height="160"/>
+        <rect x="60" y="120" width="28" height="220"/>
+        <rect x="94" y="150" width="22" height="190"/>
+        <rect x="122" y="90" width="26" height="250"/>
+        <rect x="154" y="60" width="20" height="280"/>
+        <rect x="180" y="200" width="30" height="140"/>
+        <rect x="216" y="140" width="24" height="200"/>
+        <rect x="246" y="100" width="22" height="240"/>
+        <rect x="274" y="170" width="36" height="170"/>
+        <rect x="316" y="40" width="30" height="300"/>
+        <rect x="352" y="20" width="18" height="320"/>
+        <rect x="376" y="110" width="26" height="230"/>
+        <rect x="408" y="150" width="24" height="190"/>
+        <rect x="438" y="80" width="28" height="260"/>
+        <rect x="472" y="130" width="22" height="210"/>
+        <rect x="500" y="170" width="32" height="170"/>
+        <rect x="538" y="100" width="26" height="240"/>
+        <rect x="570" y="60" width="22" height="280"/>
+        <rect x="598" y="150" width="30" height="190"/>
+        <rect x="634" y="190" width="30" height="150"/>
+      </g>
+      <g stroke="#2a7d6a" stroke-width="2" opacity=".9">
+        <line x1="361" y1="20" x2="361" y2="2"/>
+        <line x1="331" y1="40" x2="331" y2="14"/>
+        <line x1="451" y1="80" x2="451" y2="54"/>
+      </g>
+    </svg>
+  </div>
+  <div class="pz-frame"><span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span></div>
+  <div class="pz-ovl"></div>
+  <div class="pz-vignette"></div>
+  <div class="pz-grain"></div>
+</div>
+
+<script src="html-to-image.js"></script>
+<script>
+  // ====== 文案配置（香港身份优势样板；template 选模板，customHtml 可整体替换）======
+  const POSTER = {
+  "kicker": "OPTION · 工具本质",
+  "title1": "期权不是赌博，",
+  "title2": "是杠杆工具！",
+  "subtitle": "花5万买一个未来选择权，可执行也可放弃",
+  "chartLabel": "场外期权 vs 直接投资能力图",
+  "bars": [
+    {
+      "lab": "杠杆倍数",
+      "v": 95
+    },
+    {
+      "lab": "风险可控性",
+      "v": 88
+    },
+    {
+      "lab": "策略复杂度",
+      "v": 80
+    },
+    {
+      "lab": "时间敏感度",
+      "v": 75
+    }
+  ],
+  "tableLabel": "工具对比：期权买方 vs 股票持有者",
+  "tableHead": [
+    "维度",
+    "场外期权买方",
+    "股票持有者"
+  ],
+  "tableRows": [
+    [
+      "资金门槛",
+      "「5万」权利金",
+      "需「100万」本金"
+    ],
+    [
+      "盈利方式",
+      "赚股价涨幅差价",
+      "赚股价涨幅 + 分红"
+    ],
+    [
+      "最大亏损",
+      "「5万」权利金",
+      "理论上可能归零"
+    ],
+    [
+      "义务",
+      "无必须买卖义务",
+      "持有即承担波动"
+    ]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为科普示例，不构成投资建议。场外个股期权属于复杂衍生品，适合有专业知识和风险承受能力的投资者，请在持牌投资顾问指导下使用。",
+  "tags": [
+    "场外个股期权",
+    "杠杆工具",
+    "买方风险有限"
+  ],
+  "customCss": ".pz-content.tpl-green{--accent:#60a5fa;--accent-2:#3b82f6;--accent-3:#2563eb;--accent-deep:#1e40af;--accent-ink:#dbeafe;--sage:#93c5fd;--up:#60a5fa;--risk:#fbbf24;--panel-border:rgba(96,165,250,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#0f1b36 0%,#081124 44%,#040914 74%,#02040a 100%)}.pz-bar .fill{background:linear-gradient(90deg,#1e40af 0%,#2563eb 42%,#60a5fa 76%,#dbeafe 100%);box-shadow:0 0 10px rgba(96,165,250,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(96,165,250,.08);border-bottom:1px solid rgba(96,165,250,.25)}.pz-sky svg g{fill:#1e3a8a}.pz-sky svg g[stroke]{stroke:#1e3a8a}",
+  "width": 684,
+  "height": 1216
+};
+
+  const poster = document.getElementById('poster');
+  const bgImageEl = document.getElementById('bgImage');
+  const bgVideosEl = document.getElementById('bgVideos');
+  const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  // 把 copy-rewriter 的「数字」自动转成翡翠绿高亮（.pz-num），支持 customHtml 任意位置
+  function highlightNumbers(root){
+    if(!root) return;
+    const re = /「([^」]+)」/g;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    const list = [];
+    while(walker.nextNode()) list.push(walker.currentNode);
+    list.forEach(node=>{
+      const txt = node.nodeValue;
+      if(!re.test(txt)) return;
+      re.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      let last = 0, m;
+      while((m = re.exec(txt))){
+        if(m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
+        const span = document.createElement('span');
+        span.className = 'pz-num';
+        span.textContent = m[1];
+        frag.appendChild(span);
+        last = m.index + m[0].length;
+      }
+      if(last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    });
+  }
+
+  // 文字层渲染（背景显示交由海报工具外壳工具栏控制）
+  function render() {
+    const f = POSTER;
+    const tpl = 'green';
+    poster.style.width = (f.width || 684) + 'px';
+    poster.style.height = (f.height || 1216) + 'px';
+    poster.className = 'poster tpl-' + tpl;
+
+    // 注入页面级自定义样式（若 POSTER.customCss 存在）
+    if (f.customCss) {
+      let styleId = 'poster-custom-css';
+      let styleEl = document.getElementById(styleId);
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = styleId;
+        styleEl.type = 'text/css';
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = f.customCss;
+    }
+
+    const content = document.createElement('div');
+    content.className = 'pz-content tpl-' + tpl;
+    if (f.accent) { content.style.setProperty('--accent', f.accent); content.style.setProperty('--accent-ink', f.accent); }
+
+    // 高级布局：customHtml 整体替换文字层（双栏/表格等自定义结构）
+    if (f.customHtml) {
+      content.innerHTML = f.customHtml;
+      highlightNumbers(content);
+      const oldc = poster.querySelector('.pz-content');
+      if (oldc) poster.removeChild(oldc);
+      poster.appendChild(content);
+      return;
+    }
+
+    const bars = (f.bars || []).map(b => {
+      const v = Math.max(0, Math.min(100, parseInt(b.v, 10) || 0));
+      return '<div class="pz-bar"><span class="lab">' + esc(b.lab) + '</span>' +
+        '<span class="track"><span class="fill" style="width:' + v + '%">' + v + '</span></span></div>';
+    }).join('');
+
+    const head = (f.tableHead || []).map(h => '<th>' + esc(h) + '</th>').join('');
+    const rows = (f.tableRows || []).map(r =>
+      '<tr>' + r.map((c, i) => {
+        const cls = i === 1 ? 'good' : (i === 2 ? 'weak' : '');
+        return '<td class="' + cls + '">' + esc(c) + '</td>';
+      }).join('') + '</tr>'
+    ).join('');
+    const tableHtml = '<table class="pz-table"><thead><tr>' + head + '</tr></thead><tbody>' + rows + '</tbody></table>';
+
+    const tags = (f.tags || []).map(t => '<span class="pz-tag">' + esc(t) + '</span>').join('');
+
+    content.innerHTML =
+      '<header class="pz-head">' +
+        '<div class="pz-kicker">' + esc(f.kicker || 'HONG KONG · 身份优势') + '<span class="dot"></span></div>' +
+        '<h1 class="pz-h1"><span class="row">' + esc(f.title1) + '</span>' +
+        '<span class="row accent">' + esc(f.title2) + '</span>' +
+        '<span class="sub">' + esc(f.subtitle) + '</span></h1>' +
+      '</header>' +
+      '<section class="pz-glass pz-bars">' +
+        '<div class="pz-seclabel">' + esc(f.chartLabel || '维度优势指数') + '<span class="en">INDEX</span></div>' + bars +
+      '</section>' +
+      '<section class="pz-glass pz-table-sec">' +
+        '<div class="pz-seclabel">' + esc(f.tableLabel || '权益对比') + '<span class="en">COMPARE</span></div>' + tableHtml +
+      '</section>' +
+      '<footer class="pz-glass pz-notes">' +
+        '<div class="pz-seclabel">' + esc(f.notesLabel || '申明 · 补充 · 备注') + '<span class="en">NOTE</span></div>' +
+        '<p>' + esc(f.notes) + '</p>' +
+        '<div class="tags">' + tags + '</div>' +
+      '</footer>';
+    highlightNumbers(content);
+    const old = poster.querySelector('.pz-content');
+    if (old) poster.removeChild(old);
+    poster.appendChild(content);
+  }
+
+  // 页面区域等比缩放适配窗口（保持 9:16）
+  function fitPoster() {
+    const s = Math.min(window.innerWidth / (POSTER.width || 684), window.innerHeight / (POSTER.height || 1216));
+    poster.style.transformOrigin = 'center center';
+    poster.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fitPoster);
+  fitPoster();
+
+  // 暴露给「海报工具外壳工具栏」(studio-toolbar.js 经 iframe.contentWindow.__poster 调用) —— 解耦海报核心与控件/导出逻辑
+  window.__poster = {
+    el: poster,
+    bgImageEl: bgImageEl,
+    bgVideosEl: bgVideosEl,
+    getConfig: () => POSTER,
+    setConfig: (patch) => Object.assign(POSTER, patch),
+    render: render
+  };
+
+  render();
+</script>
+<script src="./html-to-image.js?v=2"></script>
+<!-- 能力桥（无 UI）：背景/字体调节、PNG/MP4 导出。工具栏 UI 由海报工具外壳提供 -->
+<script src="./poster-bridge.js?v=2"></script>
+</body>
+</html>

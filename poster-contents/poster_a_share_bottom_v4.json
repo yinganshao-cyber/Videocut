@@ -1,0 +1,26 @@
+{
+  "kicker": "POLICY · 政策底+资金底",
+  "title1": "国家队+险资",
+  "title2": "联手护盘",
+  "subtitle": "这不是喊话，是真金白银进场",
+  "chartLabel": "护盘力量强度",
+  "bars": [
+    {"lab": "央行净投放", "v": 84},
+    {"lab": "国家队增持", "v": 90},
+    {"lab": "五大险资", "v": 88},
+    {"lab": "利率下行", "v": 75}
+  ],
+  "tableLabel": "政策底 vs 市场底特征",
+  "tableHead": ["阶段", "政策底特征", "市场底特征"],
+  "tableRows": [
+    ["流动性", "央行净投放「840亿」", "资金面由紧转松"],
+    ["利率", "银行利率「1.85%」", "融资成本下行"],
+    ["资金动向", "国家队增持超「600亿」", "长线资金进场"],
+    ["估值", "上证PE「12.8倍」", "估值进入历史低位"],
+    ["情绪", "五大险资集体护盘", "恐慌情绪消化"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "政策底不等于市场底，历史经验显示两者可能间隔数周甚至数月。国家队与险资动向为市场信号之一，需结合技术面与基本面综合判断。投资有风险。",
+  "tags": ["净投放840亿", "增持超600亿", "利率1.85%"],
+  "customCss": ".pz-content.tpl-green{--accent:#fb7185;--accent-2:#f43f5e;--accent-3:#e11d48;--accent-deep:#881337;--accent-ink:#fecdd3;--sage:#fda4af;--up:#fb7185;--risk:#fbbf24;--panel-border:rgba(251,113,133,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#2a0a12 0%,#1a050a 44%,#0f0205 74%,#080102 100%)}.pz-bar .fill{background:linear-gradient(90deg,#881337 0%,#e11d48 42%,#fb7185 76%,#fecdd3 100%);box-shadow:0 0 10px rgba(251,113,133,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(251,113,133,.08);border-bottom:1px solid rgba(251,113,133,.25)}.pz-sky svg g{fill:#9f1239}.pz-sky svg g[stroke]{stroke:#9f1239}"
+}

@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>poster_option_leverage_v5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700;900&family=Noto+Sans+SC:wght@300;400;500;700;900&family=Chakra+Petch:wght@600;700&family=Cinzel:wght@700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --font-scale:1;
+    /* 玻璃控制变量 —— 由海报工具外壳工具栏实时调整（透明度/模糊/颜色均可调） */
+    --panel-color:38,16,56; --panel-alpha:.32; --panel-blur:12px;
+    --panel:rgba(var(--panel-color), var(--panel-alpha));
+    --panel-border:rgba(255,120,200,.20); --panel-radius:20px;
+    --accent:#ff4d9d;
+    --serif:"Noto Serif SC","Songti SC",serif;
+    --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    --mono:"Chakra Petch","Noto Sans SC",monospace;
+    --display:"Cinzel","Noto Serif SC",serif;
+    --bg-zoom:1;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;overflow:hidden;background:#070511;font-family:var(--sans);
+    display:flex;align-items:center;justify-content:center;-webkit-font-smoothing:antialiased;}
+
+  .poster{position:relative;width:684px;height:1216px;overflow:hidden;
+    background:transparent;
+    box-shadow:0 24px 80px rgba(0,0,0,.65);}
+
+  /* 背景层：图片层 + 视频层（显示控制交由海报工具外壳工具栏） */
+  #bgImage{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;display:none;transform:scale(var(--bg-zoom));transform-origin:center;}
+  #bgVideos{position:absolute;inset:0;z-index:0;display:none;}
+  #bgVideos video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s ease;background:#000;transform:scale(var(--bg-zoom));transform-origin:center;}
+
+  /* ===== 主题滤镜（轻薄，仅粉紫调，视频清晰可见）===== */
+  .pz-theme{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;
+    background:
+      radial-gradient(120% 80% at 82% 8%, rgba(255,77,157,.13) 0%, transparent 54%),
+      radial-gradient(120% 80% at 14% 92%, rgba(150,70,235,.11) 0%, transparent 56%),
+      linear-gradient(180deg, rgba(22,9,40,.10) 0%, rgba(18,8,34,.02) 50%, rgba(20,8,38,.12) 100%);}
+  .pz-orb{position:absolute;border-radius:50%;filter:blur(64px);opacity:.18;mix-blend-mode:screen;}
+  .pz-orb.o1{width:380px;height:380px;right:-120px;top:-100px;background:radial-gradient(circle, rgba(255,77,157,.6), transparent 70%);animation:orbFloat1 15s ease-in-out infinite alternate;}
+  .pz-orb.o2{width:320px;height:320px;left:-100px;bottom:-90px;opacity:.18;background:radial-gradient(circle, rgba(150,70,235,.62), transparent 70%);animation:orbFloat2 18s ease-in-out infinite alternate;}
+  @keyframes orbFloat1{from{transform:translate(0,0) scale(1);}to{transform:translate(-26px,34px) scale(1.08);}}
+  @keyframes orbFloat2{from{transform:translate(0,0) scale(1);}to{transform:translate(32px,-24px) scale(1.06);}}
+
+  /* 极细颗粒 */
+  .pz-grain{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.04;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");}
+
+  /* 华丽流光：screen 混合，只加光不压暗 */
+  .pz-shine{position:absolute;inset:0;z-index:2;pointer-events:none;overflow:hidden;mix-blend-mode:screen;}
+  .pz-shine::before, .pz-shine::after{content:"";position:absolute;inset:-60%;background-size:280% 280%;filter:blur(4px);}
+  .pz-shine::before{
+    background-image:linear-gradient(110deg, transparent 44%, rgba(255,77,157,.16) 49%, rgba(255,160,210,.08) 51%, transparent 56%);
+    background-position:140% 0;animation:pz-sheen 7s ease-in-out infinite;}
+  .pz-shine::after{
+    background-image:linear-gradient(65deg, transparent 45%, rgba(150,70,235,.11) 50%, rgba(255,120,200,.07) 52%, transparent 57%);
+    background-position:-40% 100%;animation:pz-sheen2 10s ease-in-out infinite;}
+  @keyframes pz-sheen{0%{background-position:140% 0;opacity:0;}12%{opacity:1;}50%{background-position:-40% 100%;opacity:0;}100%{background-position:-40% 100%;opacity:0;}}
+  @keyframes pz-sheen2{0%{background-position:-40% 100%;opacity:0;}18%{opacity:.9;}58%{background-position:140% 0;opacity:0;}100%{background-position:140% 0;opacity:0;}}
+  .pz-nomotion .pz-shine::before, .pz-nomotion .pz-shine::after{animation:none;opacity:.5;background-position:50% 0;}
+  .pz-nomotion .pz-orb{animation:none;transform:none;opacity:.14;}
+
+  /* 边角装饰（加粗） */
+  .pz-frame{position:absolute;inset:18px;z-index:3;pointer-events:none;}
+  .pz-frame span{position:absolute;width:26px;height:26px;border:2.5px solid transparent;}
+  .pz-frame .tl{top:0;left:0;border-top-color:rgba(255,77,157,.5);border-left-color:rgba(255,77,157,.5);}
+  .pz-frame .tr{top:0;right:0;border-top-color:rgba(177,92,255,.5);border-right-color:rgba(177,92,255,.5);}
+  .pz-frame .bl{bottom:0;left:0;border-bottom-color:rgba(177,92,255,.5);border-left-color:rgba(177,92,255,.5);}
+  .pz-frame .br{bottom:0;right:0;border-bottom-color:rgba(255,77,157,.5);border-right-color:rgba(255,77,157,.5);}
+
+  /* ===== 内容层 ===== */
+  .pz-content{position:relative;z-index:3;height:100%;padding:56px 40px 36px;
+    display:flex;flex-direction:column;gap:18px;
+    --accent:#ff4d9d; --accent-2:#b15cff;
+    --ink:#fbf0fb; --muted:rgba(251,240,251,.74); --muted-2:rgba(251,240,251,.52);
+    --title:#fff4fb; --title-shadow:0 2px 18px rgba(0,0,0,.55);
+    --font-display:var(--display); --font-body:var(--sans);}
+
+  /* 玻璃面板：使用工具栏控制的 --panel 变量（透明度/模糊/颜色均可调） */
+  .pz-glass{background:var(--panel);border:1px solid var(--panel-border);border-radius:var(--panel-radius);
+    backdrop-filter:blur(var(--panel-blur));-webkit-backdrop-filter:blur(var(--panel-blur));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 16px 40px rgba(0,0,0,.28);}
+
+  /* 头部 */
+  .pz-head{position:relative;padding:4px 4px 14px;}
+  .pz-head::after{content:"";position:absolute;left:0;bottom:0;width:96px;height:3px;border-radius:2px;
+    background:linear-gradient(90deg,var(--accent),var(--accent-2),transparent);box-shadow:0 0 12px var(--accent);}
+  .pz-kicker{font-family:var(--mono);font-size:calc(13px * var(--font-scale));letter-spacing:3px;font-weight:600;color:var(--accent-2);
+    text-transform:uppercase;margin-bottom:14px;display:flex;align-items:center;gap:10px;text-shadow:0 2px 8px rgba(177,92,255,.35);}
+  .pz-kicker::before{content:"";width:28px;height:2px;background:linear-gradient(90deg,var(--accent),transparent);display:inline-block;box-shadow:0 0 8px var(--accent);}
+  .pz-kicker .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);margin-left:2px;}
+  .pz-h1{font-family:var(--font-display);font-weight:700;font-size:calc(56px * var(--font-scale));line-height:1.06;letter-spacing:.5px;color:var(--title);
+    text-shadow:var(--title-shadow);margin:0;}
+  .pz-h1 .row{display:block;}
+  .pz-h1 .accent{color:var(--accent);text-shadow:0 0 22px rgba(255,77,157,.42),var(--title-shadow);}
+  .pz-h1 .sub{display:block;margin-top:12px;font-family:var(--font-body);font-weight:300;font-size:calc(22px * var(--font-scale));
+    letter-spacing:3px;color:var(--title);text-shadow:var(--title-shadow);}
+
+  .pz-seclabel{font-size:calc(15px * var(--font-scale));letter-spacing:3px;color:var(--accent);font-weight:700;margin-bottom:12px;
+    display:flex;align-items:center;gap:10px;text-shadow:0 2px 8px rgba(255,77,157,.22);}
+  .pz-seclabel::before{content:"";width:11px;height:11px;background:linear-gradient(135deg,var(--accent),var(--accent-2));transform:rotate(45deg);border-radius:2px;display:inline-block;box-shadow:0 0 10px rgba(255,77,157,.5);}
+  .pz-seclabel .en{font-family:var(--mono);font-size:calc(11px * var(--font-scale));letter-spacing:2px;color:var(--muted-2);font-weight:600;margin-left:auto;text-transform:uppercase;}
+
+  /* —— 三足对照（竖向杠杆计 + 分隔，无独立卡片背景，更干净）—— */
+  .pz-arena{padding:14px 14px;display:flex;align-items:stretch;gap:6px;}
+  .pz-pillar{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 6px;}
+  .pz-pillar .p-ic{width:44px;height:44px;border-radius:14px;display:flex;align-items:center;justify-content:center;
+    font-size:calc(22px * var(--font-scale));
+    background:linear-gradient(135deg, color-mix(in srgb, var(--tone) 38%, #1a0a2a), color-mix(in srgb, var(--tone) 14%, #1a0a2a));
+    border:1.5px solid color-mix(in srgb, var(--tone) 55%, transparent);
+    box-shadow:0 0 18px color-mix(in srgb, var(--tone) 40%, transparent), inset 0 1px 0 rgba(255,255,255,.12);}
+  .pz-pillar .p-name{font-size:calc(14px * var(--font-scale));font-weight:700;letter-spacing:.5px;color:var(--tone);}
+  .pz-pillar .p-ess{font-size:calc(11px * var(--font-scale));color:var(--muted);line-height:1.35;text-align:center;min-height:2.6em;}
+  .pz-pillar .p-meter{position:relative;width:12px;height:82px;border-radius:7px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:2px;}
+  .pz-pillar .p-meter .fill{position:absolute;left:0;right:0;bottom:0;border-radius:7px;
+    background:linear-gradient(180deg, var(--tone), color-mix(in srgb, var(--tone) 60%, #ff9ad0));
+    box-shadow:0 0 12px color-mix(in srgb, var(--tone) 55%, transparent);}
+  .pz-pillar .p-lvl{font-family:var(--mono);font-weight:700;font-size:calc(14px * var(--font-scale));color:var(--tone);}
+  .pz-vs{display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:calc(15px * var(--font-scale));
+    font-weight:700;letter-spacing:1px;color:var(--muted-2);width:20px;flex:0 0 20px;}
+  /* 三器械配色（均在粉紫同一色系内区分） */
+  .tone-opt{--tone:#ff4d9d;}
+  .tone-stock{--tone:#c77dff;}
+  .tone-fut{--tone:#ff79c6;}
+
+  /* —— 关键对照双卡（与其他玻璃框统一用 --panel 透明度）—— */
+  .pz-contrast{display:flex;gap:0;padding:18px 20px;}
+  .pz-cell{flex:1;padding:6px 18px;position:relative;}
+  .pz-cell + .pz-cell{border-left:1.5px solid rgba(255,255,255,.16);}
+  .pz-cell .c-lab{font-size:calc(12px * var(--font-scale));color:var(--muted);letter-spacing:1px;margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+  .pz-cell .c-lab::before{content:"";width:9px;height:9px;border-radius:50%;display:inline-block;background:var(--tone);box-shadow:0 0 9px var(--tone);}
+  .pz-cell .c-val{font-family:var(--font-display);font-weight:700;font-size:calc(27px * var(--font-scale));line-height:1.12;color:var(--tone);}
+  .pz-cell.tone-opt{--tone:#ff4d9d;}
+  .pz-cell.tone-fut{--tone:#ff79c6;}
+
+  /* —— 核心差异表（维度左置 + 三色药丸，同色系）—— */
+  .pz-cmp-wrap{padding:18px 20px;}
+  .pz-cmp{padding:0;}
+  .pz-cmp .pz-chead, .pz-cmp .pz-crow{display:grid;grid-template-columns:92px repeat(3,1fr);gap:10px;align-items:center;}
+  .pz-cmp .pz-chead{padding-bottom:10px;margin-bottom:4px;border-bottom:1.5px solid rgba(255,255,255,.16);}
+  .pz-cmp .pz-chead .c-dim{font-size:calc(12px * var(--font-scale));color:var(--muted-2);letter-spacing:1px;}
+  .pz-cmp .pz-chead .c-col{font-family:var(--mono);font-weight:700;font-size:calc(12px * var(--font-scale));letter-spacing:.5px;text-align:center;color:var(--tone);}
+  .pz-cmp .pz-crow{padding:10px 0;border-top:1px solid rgba(255,255,255,.08);}
+  .pz-cmp .pz-crow .c-dim{font-size:calc(13px * var(--font-scale));color:var(--muted);font-weight:500;white-space:nowrap;}
+  .pz-cmp .pz-crow .v{padding:7px 9px;border-radius:10px;font-size:calc(12px * var(--font-scale));line-height:1.32;text-align:center;color:#ffe6f4;
+    background:color-mix(in srgb, var(--tone) 16%, transparent);}
+  .pz-cmp .pz-chead .c-col.opt, .pz-cmp .pz-crow .v.opt{--tone:#ff4d9d;}
+  .pz-cmp .pz-chead .c-col.stock, .pz-cmp .pz-crow .v.stock{--tone:#c77dff;}
+  .pz-cmp .pz-chead .c-col.fut, .pz-cmp .pz-crow .v.fut{--tone:#ff79c6;}
+
+  /* —— 底部申明 —— */
+  .pz-notes{padding:16px 20px 18px;display:flex;flex-direction:column;gap:11px;margin-top:auto;position:relative;}
+  .pz-notes p{font-size:calc(12.5px * var(--font-scale));line-height:1.7;color:var(--muted);font-weight:300;margin:0;letter-spacing:.3px;
+    text-shadow:0 1px 8px rgba(0,0,0,.4);}
+  .pz-notes .tags{display:flex;flex-wrap:wrap;gap:8px;}
+  .pz-tag{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;
+    border:1px solid color-mix(in srgb, var(--accent) 35%, transparent);background:color-mix(in srgb, var(--accent) 9%, transparent);color:var(--muted);
+    font-size:calc(11.5px * var(--font-scale));letter-spacing:.5px;white-space:nowrap;}
+  .pz-tag::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 7px var(--accent);}
+
+  .pz-num{color:var(--accent);font-weight:700;font-family:var(--font-display);}
+
+  @keyframes pz-rise{from{opacity:0;transform:translateY(16px);}to{opacity:1;transform:none;}}
+  .pz-content > *{animation:pz-rise .6s cubic-bezier(.2,.7,.2,1) both;}
+  .pz-content > *:nth-child(1){animation-delay:.04s;}
+  .pz-content > *:nth-child(2){animation-delay:.12s;}
+  .pz-content > *:nth-child(3){animation-delay:.20s;}
+  .pz-content > *:nth-child(4){animation-delay:.28s;}
+  .pz-content > *:nth-child(5){animation-delay:.36s;}
+  .pz-content > *:nth-child(n+6){animation-delay:.46s;}
+  .pz-nomotion .pz-content > *{animation:none !important;}
+
+  /* ===== 紫粉霓虹（template5）===== */
+  .tpl-neon{
+    --accent:#ff4d9d; --accent-2:#b15cff;
+    --title:#fff4fb; --title-shadow:0 2px 18px rgba(0,0,0,.55);
+    --ink:#fbf0fb; --muted:rgba(251,240,251,.74); --muted-2:rgba(251,240,251,.52);
+    --font-display:var(--display); --font-body:var(--sans);
+    /* 导出调色（MP4 合成时叠在视频上）：轻量粉紫调，不压暗背景视频 */
+    --grade-stop-0:rgba(30,12,50,.15);
+    --grade-stop-26:rgba(16,6,28,.03);
+    --grade-stop-72:rgba(22,9,40,.09);
+    --grade-stop-100:rgba(30,12,50,.19);
+    --grade-grain:0.04;
+  }
+</style>
+</head>
+<body>
+
+<div class="poster" id="poster">
+  <div id="bgImage"></div>
+  <div id="bgVideos"></div>
+  <div class="pz-theme">
+    <div class="pz-orb o1"></div>
+    <div class="pz-orb o2"></div>
+  </div>
+  <div class="pz-shine"></div>
+  <div class="pz-grain"></div>
+  <div class="pz-frame"><span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span></div>
+</div>
+
+<script>
+  // ====== 文案配置（场外个股期权 vs 股票 vs 期货样板；customHtml 可整体替换）======
+  const POSTER = {
+  "kicker": "BULL RUN · 聪明仓位",
+  "title1": "牛市来了，",
+  "title2": "别只会满仓干",
+  "subtitle": "用期权参与行情，「95万」现金仍可再配置",
+  "concepts": [
+    {
+      "icon": "🔒",
+      "lab": "满仓股票",
+      "hint": "全部现金押注单一方向",
+      "level": 35,
+      "tone": "stock"
+    },
+    {
+      "icon": "⚖️",
+      "lab": "期权+现金",
+      "hint": "5万跟涨+95万机动",
+      "level": 92,
+      "tone": "opt"
+    },
+    {
+      "icon": "📊",
+      "lab": "组合优势",
+      "hint": "分散风险、灵活加仓",
+      "level": 86,
+      "tone": "fut"
+    }
+  ],
+  "contrast": {
+    "a": {
+      "lab": "满仓最大回撤",
+      "val": "可能亏「30万+」",
+      "tone": "stock"
+    },
+    "b": {
+      "lab": "期权最大回撤",
+      "val": "仅「5万」权利金",
+      "tone": "opt"
+    }
+  },
+  "tableLabel": "两种仓位策略对比",
+  "tableHead": [
+    "维度",
+    "满仓买股票",
+    "5万期权+现金"
+  ],
+  "tableRows": [
+    [
+      "资金占用",
+      "「100万」锁死",
+      "仅「5万」锁定"
+    ],
+    [
+      "涨「30%」",
+      "赚「30万」",
+      "同样赚「30万」"
+    ],
+    [
+      "跌「30%」",
+      "亏「30万」",
+      "亏「5万」+现金 intact"
+    ],
+    [
+      "机动性",
+      "无",
+      "「95万」可再布局"
+    ]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本策略仅为资金配置思路示例，不构成投资建议。期权有到期日限制，标的未涨可能损失全部权利金；请根据自身风险偏好与资金状况谨慎决策。",
+  "tags": [
+    "仓位管理",
+    "现金为王",
+    "期权策略"
+  ],
+  "customCss": ".pz-content.tpl-neon{--accent:#34d399;--accent-2:#2dd4bf}.tone-opt{--tone:#34d399}.tone-stock{--tone:#2dd4bf}.tone-fut{--tone:#5eead4}.pz-frame .tl{border-top-color:rgba(52,211,153,.5);border-left-color:rgba(52,211,153,.5)}.pz-frame .tr{border-top-color:rgba(45,212,191,.5);border-right-color:rgba(45,212,191,.5)}.pz-frame .bl{border-bottom-color:rgba(45,212,191,.5);border-left-color:rgba(45,212,191,.5)}.pz-frame .br{border-bottom-color:rgba(52,211,153,.5);border-right-color:rgba(52,211,153,.5)}.pz-kicker{color:var(--accent-2)}.pz-kicker::before{background:linear-gradient(90deg,var(--accent),transparent)}",
+  "width": 684,
+  "height": 1216
+};
+
+  const poster = document.getElementById('poster');
+  const bgImageEl = document.getElementById('bgImage');
+  const bgVideosEl = document.getElementById('bgVideos');
+  const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  function highlightNumbers(root){
+    if(!root) return;
+    const re = /「([^」]+)」/g;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    const list = [];
+    while(walker.nextNode()) list.push(walker.currentNode);
+    list.forEach(node=>{
+      const txt = node.nodeValue;
+      if(!re.test(txt)) return;
+      re.lastIndex = 0;
+      const frag = document.createDocumentFragment();
+      let last = 0, m;
+      while((m = re.exec(txt))){
+        if(m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
+        const span = document.createElement('span');
+        span.className = 'pz-num';
+        span.textContent = m[1];
+        frag.appendChild(span);
+        last = m.index + m[0].length;
+      }
+      if(last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
+      node.parentNode.replaceChild(frag, node);
+    });
+  }
+
+  function cellHtml(x){
+    if(!x) return '';
+    return '<div class="pz-cell tone-' + (x.tone || 'opt') + '">' +
+      '<div class="c-lab">' + esc(x.lab) + '</div>' +
+      '<div class="c-val">' + esc(x.val) + '</div></div>';
+  }
+
+  function render() {
+    const f = POSTER;
+    const tpl = 'neon';
+    poster.style.width = (f.width || 684) + 'px';
+    poster.style.height = (f.height || 1216) + 'px';
+    poster.className = 'poster tpl-' + tpl;
+
+    if (f.customCss) {
+      let styleId = 'poster-custom-css';
+      let styleEl = document.getElementById(styleId);
+      if (!styleEl) {
+        styleEl = document.createElement('style');
+        styleEl.id = styleId;
+        styleEl.type = 'text/css';
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = f.customCss;
+    }
+
+    const content = document.createElement('div');
+    content.className = 'pz-content tpl-' + tpl;
+    if (f.accent) { content.style.setProperty('--accent', f.accent); content.style.setProperty('--accent-ink', f.accent); }
+
+    if (f.customHtml) {
+      content.innerHTML = f.customHtml;
+      highlightNumbers(content);
+      const oldc = poster.querySelector('.pz-content');
+      if (oldc) poster.removeChild(oldc);
+      poster.appendChild(content);
+      return;
+    }
+
+    // 三器械对照（竖向杠杆计 + VS，无独立卡片）
+    const pillars = (f.concepts || []).map((c, i) => {
+      const lvl = Math.max(0, Math.min(100, parseInt(c.level, 10) || 0));
+      return '<div class="pz-pillar tone-' + (c.tone || 'opt') + '">' +
+        '<div class="p-ic">' + esc(c.icon) + '</div>' +
+        '<div class="p-name">' + esc(c.lab) + '</div>' +
+        '<div class="p-ess">' + esc(c.hint) + '</div>' +
+        '<div class="p-meter"><span class="fill" style="height:' + lvl + '%"></span></div>' +
+        '<div class="p-lvl">' + lvl + '</div>' +
+      '</div>' + (i < (f.concepts.length - 1) ? '<div class="pz-vs">VS</div>' : '');
+    }).join('');
+
+    // 关键对照双卡
+    const c = f.contrast || {};
+    const contrastHtml = (c.a && c.b)
+      ? '<section class="pz-glass pz-contrast">' + cellHtml(c.a) + cellHtml(c.b) + '</section>'
+      : '';
+
+    // 核心差异表（维度 + 三色药丸，同色系）
+    const head = (f.tableHead || []).map((h, i) =>
+      i === 0 ? '<div class="c-dim">' + esc(h) + '</div>'
+              : '<div class="c-col ' + (i === 1 ? 'opt' : (i === 2 ? 'stock' : 'fut')) + '">' + esc(h) + '</div>'
+    ).join('');
+    const rows = (f.tableRows || []).map(r =>
+      '<div class="pz-crow">' + r.map((c2, i) =>
+        i === 0 ? '<div class="c-dim">' + esc(c2) + '</div>'
+                : '<div class="v ' + (i === 1 ? 'opt' : (i === 2 ? 'stock' : 'fut')) + '">' + esc(c2) + '</div>'
+      ).join('') + '</div>'
+    ).join('');
+    const tableHtml = '<div class="pz-cmp"><div class="pz-chead">' + head + '</div>' + rows + '</div>';
+
+    const tags = (f.tags || []).map(t => '<span class="pz-tag">' + esc(t) + '</span>').join('');
+
+    content.innerHTML =
+      '<header class="pz-head">' +
+        '<div class="pz-kicker">' + esc(f.kicker || 'OTC OPTIONS · STOCKS · FUTURES') + '<span class="dot"></span></div>' +
+        '<h1 class="pz-h1"><span class="row">' + esc(f.title1) + '</span>' +
+        '<span class="row accent">' + esc(f.title2) + '</span>' +
+        '<span class="sub">' + esc(f.subtitle) + '</span></h1>' +
+      '</header>' +
+      '<section class="pz-glass pz-arena">' + pillars + '</section>' +
+      contrastHtml +
+      '<section class="pz-glass pz-cmp-wrap">' +
+        '<div class="pz-seclabel">' + esc(f.tableLabel || '核心差异') + '<span class="en">COMPARE</span></div>' + tableHtml +
+      '</section>' +
+      '<footer class="pz-glass pz-notes">' +
+        '<div class="pz-seclabel">' + esc(f.notesLabel || '申明 · 补充 · 备注') + '<span class="en">NOTE</span></div>' +
+        '<p>' + esc(f.notes) + '</p>' +
+        '<div class="tags">' + tags + '</div>' +
+      '</footer>';
+    highlightNumbers(content);
+    const old = poster.querySelector('.pz-content');
+    if (old) poster.removeChild(old);
+    poster.appendChild(content);
+  }
+
+  function fitPoster() {
+    const s = Math.min(window.innerWidth / (POSTER.width || 684), window.innerHeight / (POSTER.height || 1216));
+    poster.style.transformOrigin = 'center center';
+    poster.style.transform = 'scale(' + s + ')';
+  }
+  window.addEventListener('resize', fitPoster);
+  fitPoster();
+
+  window.__poster = {
+    el: poster,
+    bgImageEl: bgImageEl,
+    bgVideosEl: bgVideosEl,
+    getConfig: () => POSTER,
+    setConfig: (patch) => Object.assign(POSTER, patch),
+    render: render
+  };
+
+  render();
+</script>
+<script src="./html-to-image.js?v=2"></script>
+<script src="./poster-bridge.js?v=2"></script>
+</body>
+</html>

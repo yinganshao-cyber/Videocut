@@ -1,0 +1,21 @@
+{
+  "kicker": "LEVERAGE · 小资金大仓位",
+  "title1": "5万块，",
+  "title2": "也能坐100万的主桌",
+  "subtitle": "不借钱、不配资，用期权把资金效率拉满",
+  "upPct": "行情上涨 10%",
+  "upAmt": "收益 10 万",
+  "upNote": "相当于5万本金直接翻一倍",
+  "downPct": "行情走熊",
+  "downAmt": "亏损锁定 5 万",
+  "downNote": "不用割肉补仓，不用盯盘过夜",
+  "lock": "「5万」权利金 = 「100万」名义本金的上涨参与权",
+  "points": [
+    "直接买股票：5万只能买5万市值；买期权：5万可享100万涨幅",
+    "行情好时收益按100万计算，行情差时损失按5万封顶",
+    "没有融资利息，没有平仓线，时间到了自动结算"
+  ],
+  "quote": "资金大小不是门槛，工具选择才是分水岭。",
+  "risk": "本图仅为金融科普示例，不构成投资建议。个股期权杠杆会放大收益感知，但权利金存在到期归零风险，请在专业指导下理性参与。",
+  "customCss": ".tpl-gold{--accent:#f4a4a4;--accent-ink:#fde2e2;--up:#f4a4a4}.poster.tpl-gold{background:radial-gradient(120% 72% at 50% 0%, rgba(244,164,164,.22) 0%, transparent 52%),radial-gradient(95% 60% at 80% 90%, rgba(244,164,164,.10) 0%, transparent 48%),linear-gradient(180deg, #251515 0%, #180d0d 40%, #0d0707 100%)}.pz-kicker{color:var(--accent)}.pz-h1 .accent{color:var(--accent)}.pz-num{color:var(--accent)}.pz-tag{border-color:var(--accent);color:var(--accent)}.pz-seclabel{color:var(--accent)}.pz-example .pz-up .pz-pct{color:var(--accent)}.pz-lock .pz-gem{color:var(--accent)}.pz-quote p{color:var(--accent-ink)}"
+}

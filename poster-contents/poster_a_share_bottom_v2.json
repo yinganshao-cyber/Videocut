@@ -1,0 +1,26 @@
+{
+  "kicker": "SIGNALS · 三重底部信号",
+  "title1": "「840亿」+「PE12.8」+",
+  "title2": "险资「600亿」",
+  "subtitle": "底部信号齐了，期权如何布局？",
+  "chartLabel": "三大信号强度指数",
+  "bars": [
+    {"lab": "央行净投放", "v": 84},
+    {"lab": "估值分位", "v": 40},
+    {"lab": "险资护盘", "v": 90},
+    {"lab": "风险溢价", "v": 58}
+  ],
+  "tableLabel": "当前数据 vs 历史常态",
+  "tableHead": ["指标", "当前数值", "信号含义"],
+  "tableRows": [
+    ["央行净投放", "「840亿」", "流动性宽松"],
+    ["银行利率", "「1.85%」", "资金成本下降"],
+    ["上证PE", "「12.8倍」/近五年40%分位", "估值处于低位"],
+    ["沪深300风险溢价", "「5.8%」", "权益性价比高"],
+    ["国家队+险资", "增持超「600亿」", "真金白银护盘"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "以上数据为市场流传信息，不构成投资建议。底部信号需结合趋势确认，单次数据不能作为入场依据。期权交易存在权利金损失风险，请谨慎评估。",
+  "tags": ["利率1.85%", "风险溢价5.8%", "五大险资"],
+  "customCss": ".pz-content.tpl-green{--accent:#facc15;--accent-2:#eab308;--accent-3:#ca8a04;--accent-deep:#854d0e;--accent-ink:#fef08a;--sage:#fde047;--up:#facc15;--risk:#fb923c;--panel-border:rgba(250,204,21,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#2a1f05 0%,#1a1205 44%,#0f0a03 74%,#080500 100%)}.pz-bar .fill{background:linear-gradient(90deg,#854d0e 0%,#ca8a04 42%,#facc15 76%,#fef08a 100%);box-shadow:0 0 10px rgba(250,204,21,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(250,204,21,.08);border-bottom:1px solid rgba(250,204,21,.25)}.pz-sky svg g{fill:#8b6914}.pz-sky svg g[stroke]{stroke:#8b6914}"
+}

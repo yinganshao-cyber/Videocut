@@ -1,0 +1,23 @@
+{
+  "kicker": "COMPARE · 全款对比",
+  "title1": "同样5万块，",
+  "title2": "凭什么他多赚95万？",
+  "subtitle": "一个对比看懂：个股期权 vs 全款买股票",
+  "chartLabel": "5万本金不同策略收益上限",
+  "bars": [
+    {"lab": "全款买股票", "v": 20},
+    {"lab": "个股期权", "v": 100}
+  ],
+  "tableLabel": "标的翻倍时，两种入场方式结果",
+  "tableHead": ["对比维度", "个股期权", "全款买股票"],
+  "tableRows": [
+    ["投入资金", "「5万」权利金", "「5万」现金"],
+    ["控制市值", "「100万」", "「5万」"],
+    ["标的翻倍收益", "赚「100万」", "赚「5万」"],
+    ["最大亏损", "「5万」权利金", "可能全亏"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为金融科普示例，不构成投资建议。个股期权通过权利金获得名义本金收益权，但权利金可能全部损失，且受时间、波动率等因素影响，请充分理解风险。",
+  "tags": ["个股期权", "全款对比", "名义本金"],
+  "customCss": ".pz-content.tpl-green{--accent:#a78bfa;--accent-2:#8b5cf6;--accent-3:#7c3aed;--accent-deep:#5b21b6;--accent-ink:#ede9fe;--sage:#c4b5fd;--up:#a78bfa;--risk:#fbbf24;--panel-border:rgba(167,139,250,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#1a1033 0%,#0f0920 44%,#080514 74%,#03020a 100%)}.pz-bar .fill{background:linear-gradient(90deg,#5b21b6 0%,#7c3aed 42%,#a78bfa 76%,#ede9fe 100%);box-shadow:0 0 10px rgba(167,139,250,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(167,139,250,.08);border-bottom:1px solid rgba(167,139,250,.25)}.pz-sky svg g{fill:#5b21b6}.pz-sky svg g[stroke]{stroke:#5b21b6}"
+}

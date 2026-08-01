@@ -1,0 +1,26 @@
+{
+  "kicker": "LEVERAGE · 小成本博大收益",
+  "title1": "「5%-8%」成本",
+  "title2": "撬动「100万」收益权",
+  "subtitle": "场外期权的效率优势",
+  "chartLabel": "场外期权效率指数",
+  "bars": [
+    {"lab": "成本优势", "v": 95},
+    {"lab": "风险锁定", "v": 98},
+    {"lab": "上行空间", "v": 90},
+    {"lab": "策略灵活", "v": 85}
+  ],
+  "tableLabel": "场外期权买方 vs 直接买股票",
+  "tableHead": ["对比项", "场外期权买方", "直接买股票"],
+  "tableRows": [
+    ["投入成本", "「5%-8%」权利金", "全额本金"],
+    ["参与名义本金", "「100万」收益权", "实际持有市值"],
+    ["最大亏损", "权利金（已知）", "本金可能大幅回撤"],
+    ["上涨收益", "按名义本金计算", "按实际持仓计算"],
+    ["策略工具", "价差/备兑/组合策略", "买入持有为主"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "场外期权具有杠杆属性，可能放大收益也可能放大亏损感知。买方最大损失为权利金，但权利金本身也可能因波动率、时间价值快速衰减。请在充分理解工具后再参与。",
+  "tags": ["权利金封顶", "名义本金", "备兑策略"],
+  "customCss": ".pz-content.tpl-green{--accent:#60a5fa;--accent-2:#3b82f6;--accent-3:#2563eb;--accent-deep:#1e3a8a;--accent-ink:#bfdbfe;--sage:#93c5fd;--up:#60a5fa;--risk:#f472b6;--panel-border:rgba(96,165,250,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#0f1f4d 0%,#0a1538 44%,#050d24 74%,#020612 100%)}.pz-bar .fill{background:linear-gradient(90deg,#1e3a8a 0%,#2563eb 42%,#60a5fa 76%,#bfdbfe 100%);box-shadow:0 0 10px rgba(96,165,250,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(96,165,250,.08);border-bottom:1px solid rgba(96,165,250,.25)}.pz-sky svg g{fill:#1e40af}.pz-sky svg g[stroke]{stroke:#1e40af}"
+}

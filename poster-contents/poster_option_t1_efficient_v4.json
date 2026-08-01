@@ -1,0 +1,21 @@
+{
+  "kicker": "PROFIT · 收益倍增",
+  "title1": "行情翻一倍，",
+  "title2": "收益翻二十倍！",
+  "subtitle": "同样的涨幅，个股期权为什么更暴利？",
+  "upPct": "标的翻倍",
+  "upAmt": "收益 100 万",
+  "upNote": "5万权利金换100万名义本金收益",
+  "downPct": "行情横盘",
+  "downAmt": "损失 5 万",
+  "downNote": "权利金为看错行情的成本",
+  "lock": "用「5万」押注翻倍行情，潜在收益可达「100万」",
+  "points": [
+    "全款买股票：翻倍只赚5万；个股期权：翻倍可赚100万",
+    "收益按名义本金计算，而不是按实际投入计算",
+    "行情越大，期权的收益放大效应越明显"
+  ],
+  "quote": "同样的行情，工具不同，一个赚零花钱，一个赚首付。",
+  "risk": "本图仅为金融科普示例，不构成投资建议。高收益伴随高风险，个股期权权利金可能全部损失，且需满足时间、波动率、行权价等多重条件。",
+  "customCss": ".tpl-gold{--accent:#cd7f32;--accent-ink:#eac096;--up:#cd7f32}.poster.tpl-gold{background:radial-gradient(120% 72% at 50% 0%, rgba(205,127,50,.22) 0%, transparent 52%),radial-gradient(95% 60% at 80% 90%, rgba(205,127,50,.10) 0%, transparent 48%),linear-gradient(180deg, #23180c 0%, #150f07 40%, #0a0703 100%)}.pz-kicker{color:var(--accent)}.pz-h1 .accent{color:var(--accent)}.pz-num{color:var(--accent)}.pz-tag{border-color:var(--accent);color:var(--accent)}.pz-seclabel{color:var(--accent)}.pz-example .pz-up .pz-pct{color:var(--accent)}.pz-lock .pz-gem{color:var(--accent)}.pz-quote p{color:var(--accent-ink)}"
+}

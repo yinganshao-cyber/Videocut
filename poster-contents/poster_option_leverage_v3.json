@@ -1,0 +1,27 @@
+{
+  "kicker": "ASYMMETRY · 盈亏不平等",
+  "title1": "涨「20%」赚「20万」，",
+  "title2": "跌「30%」只亏「5万」",
+  "subtitle": "不对称收益，才是期权的魅力",
+  "concepts": [
+    {"icon": "📉", "lab": "直接持股", "hint": "盈亏线性对称", "level": 30, "tone": "stock"},
+    {"icon": "⚖️", "lab": "个股期权", "hint": "收益线性/亏损封顶", "level": 94, "tone": "opt"},
+    {"icon": "🎯", "lab": "风险收益比", "hint": "上行无限/下行有限", "level": 91, "tone": "fut"}
+  ],
+  "contrast": {
+    "a": {"lab": "下跌「30%」", "val": "期权亏「5万」", "tone": "opt"},
+    "b": {"lab": "下跌「30%」", "val": "股票亏「30万」", "tone": "stock"}
+  },
+  "tableLabel": "盈亏不对称对比",
+  "tableHead": ["涨跌", "直接买股票", "个股期权"],
+  "tableRows": [
+    ["涨「20%」", "赚「20万」", "赚「20万」"],
+    ["涨「30%」", "赚「30万」", "赚「30万」"],
+    ["跌「20%」", "亏「20万」", "亏「5万」封顶"],
+    ["跌「30%」", "亏「30万」", "仍只亏「5万」"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图强调期权「亏损有限、收益随行就市」的非线性特征，不构成投资建议。若标的在合约期内未上涨，权利金将全部损失，请理性评估。",
+  "tags": ["不对称收益", "亏损封顶", "风险收益比"],
+  "customCss": ".pz-content.tpl-neon{--accent:#d946ef;--accent-2:#8b5cf6}.tone-opt{--tone:#d946ef}.tone-stock{--tone:#a855f7}.tone-fut{--tone:#c084fc}.pz-frame .tl{border-top-color:rgba(217,70,239,.5);border-left-color:rgba(217,70,239,.5)}.pz-frame .tr{border-top-color:rgba(139,92,246,.5);border-right-color:rgba(139,92,246,.5)}.pz-frame .bl{border-bottom-color:rgba(139,92,246,.5);border-left-color:rgba(139,92,246,.5)}.pz-frame .br{border-bottom-color:rgba(217,70,239,.5);border-right-color:rgba(217,70,239,.5)}.pz-kicker{color:var(--accent-2)}.pz-kicker::before{background:linear-gradient(90deg,var(--accent),transparent)}"
+}

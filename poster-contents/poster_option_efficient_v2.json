@@ -1,0 +1,23 @@
+{
+  "kicker": "LEVERAGE · 小资金逆袭",
+  "title1": "5万块，",
+  "title2": "撬动100万行情！",
+  "subtitle": "不借钱、不配资，用期权把资金效率拉满",
+  "chartLabel": "5万本金收益天花板对比",
+  "bars": [
+    {"lab": "全款买股票", "v": 18},
+    {"lab": "个股期权", "v": 100}
+  ],
+  "tableLabel": "同样看涨一只票，结局差20倍",
+  "tableHead": ["行情结果", "个股期权", "全款买入"],
+  "tableRows": [
+    ["涨「10%」", "赚「10万」", "赚「0.5万」"],
+    ["涨「20%」", "赚「20万」", "赚「1万」"],
+    ["涨「50%」", "赚「50万」", "赚「2.5万」"],
+    ["跌「50%」", "亏「5万」即止", "亏「2.5万」"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为金融科普示例，不构成投资建议。个股期权具有杠杆属性，权利金可能全部损失，且受时间价值和波动率影响，请在充分了解风险后谨慎参与。",
+  "tags": ["个股期权", "小资金", "杠杆"],
+  "customCss": ".pz-content.tpl-green{--accent:#34d399;--accent-2:#10b981;--accent-3:#059669;--accent-deep:#064e3b;--accent-ink:#d1fae5;--sage:#6ee7b7;--up:#34d399;--risk:#fbbf24;--panel-border:rgba(52,211,153,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#062019 0%,#03120e 44%,#020a08 74%,#010504 100%)}.pz-bar .fill{background:linear-gradient(90deg,#064e3b 0%,#059669 42%,#10b981 76%,#d1fae5 100%);box-shadow:0 0 10px rgba(52,211,153,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(52,211,153,.08);border-bottom:1px solid rgba(52,211,153,.25)}.pz-sky svg g{fill:#065f46}.pz-sky svg g[stroke]{stroke:#065f46}"
+}

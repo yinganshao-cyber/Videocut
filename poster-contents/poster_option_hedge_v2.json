@@ -1,0 +1,25 @@
+{
+  "kicker": "PROFIT LOCK · 落袋为安的艺术",
+  "title1": "浮盈「30%」之后，",
+  "title2": "最怕空欢喜",
+  "subtitle": "先平股票锁利润，再用期权保上行",
+  "chartLabel": "心态与资金双稳指数",
+  "bars": [
+    {"lab": "利润安全", "v": 96},
+    {"lab": "上行空间", "v": 88},
+    {"lab": "资金效率", "v": 90},
+    {"lab": "心态稳定", "v": 94}
+  ],
+  "tableLabel": "两种仓位管理方案对比",
+  "tableHead": ["操作", "期权对冲方案", "传统持仓方案"],
+  "tableRows": [
+    ["平仓后资金", "「30万」利润落袋", "「100万」继续暴露风险"],
+    ["追加投入", "「5万」权利金", "0，但风险「100万」"],
+    ["上涨「20%」", "再赚「20万」", "赚「20万」"],
+    ["下跌「20%」", "只亏「5万」", "亏「20万」"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "示例假设买入名义本金「100万」的看涨期权，权利金「5万」。实际期权价格受波动率、到期日、行权价影响，可能高于或低于示例。投资有风险，决策需谨慎。",
+  "tags": ["落袋为安", "权利金", "上行不减"],
+  "customCss": ".pz-content.tpl-green{--accent:#facc15;--accent-2:#eab308;--accent-3:#ca8a04;--accent-deep:#854d0e;--accent-ink:#fef08a;--sage:#fde047;--up:#facc15;--risk:#fb923c;--panel-border:rgba(250,204,21,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#2a1f05 0%,#1a1205 44%,#0f0a03 74%,#080500 100%)}.pz-bar .fill{background:linear-gradient(90deg,#854d0e 0%,#ca8a04 42%,#facc15 76%,#fef08a 100%);box-shadow:0 0 10px rgba(250,204,21,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(250,204,21,.08);border-bottom:1px solid rgba(250,204,21,.25)}.pz-sky svg g{fill:#8b6914}.pz-sky svg g[stroke]{stroke:#8b6914}"
+}

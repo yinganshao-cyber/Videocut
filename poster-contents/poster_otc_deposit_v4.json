@@ -1,0 +1,23 @@
+{
+  "kicker": "MATH · 算账",
+  "title1": "同样5万块，",
+  "title2": "收益差20倍！",
+  "subtitle": "场外期权不是玄学，是一道算术题",
+  "chartLabel": "5万本金收益天花板对比",
+  "bars": [
+    {"lab": "直接买股票", "v": 20},
+    {"lab": "场外期权", "v": 100}
+  ],
+  "tableLabel": "100万名义本金，涨跌幅对照",
+  "tableHead": ["股价涨跌", "场外期权收益", "直接买股票收益"],
+  "tableRows": [
+    ["涨「10%」", "赚「10万」", "赚「0.5万」"],
+    ["涨「20%」", "赚「20万」", "赚「1万」"],
+    ["涨「30%」", "赚「30万」", "赚「1.5万」"],
+    ["跌「50%」", "亏「5万」权利金", "亏「2.5万」"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为科普示例，不构成投资建议。场外期权杠杆高、时间价值会衰减，权利金可能全部损失，收益与风险均需在专业指导下评估。",
+  "tags": ["场外个股期权", "收益对比", "算术题"],
+  "customCss": ".pz-content.tpl-green{--accent:#fb7185;--accent-2:#f43f5e;--accent-3:#e11d48;--accent-deep:#9f1239;--accent-ink:#ffe4e6;--sage:#fda4af;--up:#fb7185;--risk:#fbbf24;--panel-border:rgba(251,113,133,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#2a0a11 0%,#18050a 44%,#0d0305 74%,#050102 100%)}.pz-bar .fill{background:linear-gradient(90deg,#9f1239 0%,#e11d48 42%,#fb7185 76%,#ffe4e6 100%);box-shadow:0 0 10px rgba(251,113,133,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(251,113,133,.08);border-bottom:1px solid rgba(251,113,133,.25)}.pz-sky svg g{fill:#9f1239}.pz-sky svg g[stroke]{stroke:#9f1239}"
+}

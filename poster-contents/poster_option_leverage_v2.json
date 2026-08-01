@@ -1,0 +1,27 @@
+{
+  "kicker": "LEVERAGE · 小资金大参与",
+  "title1": "「100万」持仓，",
+  "title2": "「5万」就能跟",
+  "subtitle": "资金效率拉满，行情不缺席",
+  "concepts": [
+    {"icon": "🏦", "lab": "直接买股", "hint": "1:1 本金满仓", "level": 25, "tone": "stock"},
+    {"icon": "🚀", "lab": "期权杠杆", "hint": "20倍名义本金", "level": 96, "tone": "opt"},
+    {"icon": "🔁", "lab": "资金释放", "hint": "剩余现金再投资", "level": 90, "tone": "fut"}
+  ],
+  "contrast": {
+    "a": {"lab": "投入本金", "val": "仅「5万」权利金", "tone": "opt"},
+    "b": {"lab": "对应名义本金", "val": "「100万」市值", "tone": "fut"}
+  },
+  "tableLabel": "资金效率对比",
+  "tableHead": ["行情", "直接买股", "个股期权"],
+  "tableRows": [
+    ["涨「20%」", "100万赚20万", "5万赚「20万」"],
+    ["涨「30%」", "100万赚30万", "5万赚「30万」"],
+    ["跌「30%」", "100万亏30万", "5万最多亏「5万」"],
+    ["资金释放", "0", "「95万」可他用"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图展示的是名义本金参与行情的效果，实际收益以合约约定为准。场外个股期权仅限合格投资者，权利金可能全部损失，不构成投资建议。",
+  "tags": ["资金效率", "20倍杠杆", "小资金参与"],
+  "customCss": ".pz-content.tpl-neon{--accent:#22d3ee;--accent-2:#60a5fa}.tone-opt{--tone:#22d3ee}.tone-stock{--tone:#38bdf8}.tone-fut{--tone:#67e8f9}.pz-frame .tl{border-top-color:rgba(34,211,238,.5);border-left-color:rgba(34,211,238,.5)}.pz-frame .tr{border-top-color:rgba(96,165,250,.5);border-right-color:rgba(96,165,250,.5)}.pz-frame .bl{border-bottom-color:rgba(96,165,250,.5);border-left-color:rgba(96,165,250,.5)}.pz-frame .br{border-bottom-color:rgba(34,211,238,.5);border-right-color:rgba(34,211,238,.5)}.pz-kicker{color:var(--accent-2)}.pz-kicker::before{background:linear-gradient(90deg,var(--accent),transparent)}"
+}

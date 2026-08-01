@@ -1,0 +1,21 @@
+{
+  "kicker": "RISK · 亏损封顶",
+  "title1": "买个股期权，",
+  "title2": "最坏情况只亏权利金",
+  "subtitle": "无需补仓、无强平风险，买方自带安全垫",
+  "upPct": "行情上涨 50%",
+  "upAmt": "收益 50 万",
+  "upNote": "5万换100万名义收益权",
+  "downPct": "行情下跌 50%",
+  "downAmt": "最多亏 5 万",
+  "downNote": "没有追加保证金压力",
+  "lock": "以「5万」为最大代价，博取「100万」级别的上涨空间",
+  "points": [
+    "不像融资买入，股价暴跌不会触发强制平仓",
+    "权利金就是总成本，无论跌多深，都不需要再掏钱",
+    " retain 上行收益的同时，把下行风险框死在已知范围"
+  ],
+  "quote": "投资最怕的不是错，而是错了之后还要不断填坑。",
+  "risk": "本图仅为金融科普示例，不构成投资建议。个股期权买方风险有限，但权利金可能全部损失；时间价值和波动率会侵蚀期权价值，请充分了解后参与。",
+  "customCss": ".tpl-gold{--accent:#a5d8d8;--accent-ink:#d4f1f1;--up:#a5d8d8}.poster.tpl-gold{background:radial-gradient(120% 72% at 50% 0%, rgba(165,216,216,.22) 0%, transparent 52%),radial-gradient(95% 60% at 80% 90%, rgba(165,216,216,.10) 0%, transparent 48%),linear-gradient(180deg, #101f25 0%, #0a1318 40%, #060a0f 100%)}.pz-kicker{color:var(--accent)}.pz-h1 .accent{color:var(--accent)}.pz-num{color:var(--accent)}.pz-tag{border-color:var(--accent);color:var(--accent)}.pz-seclabel{color:var(--accent)}.pz-example .pz-up .pz-pct{color:var(--accent)}.pz-lock .pz-gem{color:var(--accent)}.pz-quote p{color:var(--accent-ink)}"
+}

@@ -1,0 +1,25 @@
+{
+  "kicker": "OPTION · 工具本质",
+  "title1": "期权不是赌博，",
+  "title2": "是杠杆工具！",
+  "subtitle": "花5万买一个未来选择权，可执行也可放弃",
+  "chartLabel": "场外期权 vs 直接投资能力图",
+  "bars": [
+    {"lab": "杠杆倍数", "v": 95},
+    {"lab": "风险可控性", "v": 88},
+    {"lab": "策略复杂度", "v": 80},
+    {"lab": "时间敏感度", "v": 75}
+  ],
+  "tableLabel": "工具对比：期权买方 vs 股票持有者",
+  "tableHead": ["维度", "场外期权买方", "股票持有者"],
+  "tableRows": [
+    ["资金门槛", "「5万」权利金", "需「100万」本金"],
+    ["盈利方式", "赚股价涨幅差价", "赚股价涨幅 + 分红"],
+    ["最大亏损", "「5万」权利金", "理论上可能归零"],
+    ["义务", "无必须买卖义务", "持有即承担波动"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为科普示例，不构成投资建议。场外个股期权属于复杂衍生品，适合有专业知识和风险承受能力的投资者，请在持牌投资顾问指导下使用。",
+  "tags": ["场外个股期权", "杠杆工具", "买方风险有限"],
+  "customCss": ".pz-content.tpl-green{--accent:#60a5fa;--accent-2:#3b82f6;--accent-3:#2563eb;--accent-deep:#1e40af;--accent-ink:#dbeafe;--sage:#93c5fd;--up:#60a5fa;--risk:#fbbf24;--panel-border:rgba(96,165,250,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#0f1b36 0%,#081124 44%,#040914 74%,#02040a 100%)}.pz-bar .fill{background:linear-gradient(90deg,#1e40af 0%,#2563eb 42%,#60a5fa 76%,#dbeafe 100%);box-shadow:0 0 10px rgba(96,165,250,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(96,165,250,.08);border-bottom:1px solid rgba(96,165,250,.25)}.pz-sky svg g{fill:#1e3a8a}.pz-sky svg g[stroke]{stroke:#1e3a8a}"
+}

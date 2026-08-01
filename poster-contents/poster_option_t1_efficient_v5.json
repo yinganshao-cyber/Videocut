@@ -1,0 +1,21 @@
+{
+  "kicker": "COMPARE · 全款 vs 期权",
+  "title1": "同样的5万块，",
+  "title2": "凭什么差出95万？",
+  "subtitle": "一个对比看懂：全款买入 vs 个股期权",
+  "upPct": "行情上涨 20%",
+  "upAmt": "期权赚 20 万",
+  "upNote": "全款买入只赚 1 万",
+  "downPct": "行情下跌 20%",
+  "downAmt": "期权亏 5 万",
+  "downNote": "全款买入也亏 1 万",
+  "lock": "「5万」权利金，拥有「100万」市值的上涨收益权",
+  "points": [
+    "资金占用相同：都是5万；控制市值不同：期权是20倍",
+    "上涨时：期权收益按100万算，全款按5万算",
+    "下跌时：期权亏损封顶5万，全款亏损随跌幅扩大"
+  ],
+  "quote": "不是行情没给机会，是你的工具没把机会放大。",
+  "risk": "本图仅为金融科普示例，不构成投资建议。个股期权通过权利金获取名义本金收益权，但权利金可能全部损失，且存在时间价值衰减，请理性评估自身风险承受能力。",
+  "customCss": ".tpl-gold{--accent:#c0c0c0;--accent-ink:#e8e8e8;--up:#c0c0c0}.poster.tpl-gold{background:radial-gradient(120% 72% at 50% 0%, rgba(192,192,192,.22) 0%, transparent 52%),radial-gradient(95% 60% at 80% 90%, rgba(192,192,192,.10) 0%, transparent 48%),linear-gradient(180deg, #1a1a1a 0%, #111111 40%, #080808 100%)}.pz-kicker{color:var(--accent)}.pz-h1 .accent{color:var(--accent)}.pz-num{color:var(--accent)}.pz-tag{border-color:var(--accent);color:var(--accent)}.pz-seclabel{color:var(--accent)}.pz-example .pz-up .pz-pct{color:var(--accent)}.pz-lock .pz-gem{color:var(--accent)}.pz-quote p{color:var(--accent-ink)}"
+}

@@ -1,0 +1,24 @@
+{
+  "kicker": "OPTION · 大盘5000点前瞻",
+  "title1": "未来一年，",
+  "title2": "个股期权辅助你起飞",
+  "subtitle": "当大盘突破「5000点」，谁先布局期权，谁先拿到财富金钥匙",
+  "chartLabel": "个股期权爆发力指数",
+  "bars": [
+    {"lab": "资金效率", "v": 98},
+    {"lab": "杠杆倍数", "v": 95},
+    {"lab": "收益弹性", "v": 96}
+  ],
+  "tableLabel": "「5-10万」权利金 vs 全款买股票收益对比",
+  "tableHead": ["行情表现", "个股期权收益", "5万买股票收益"],
+  "tableRows": [
+    ["上涨「10%」", "到手「10万」", "只赚「0.5万」"],
+    ["上涨「20%」", "到手「20万」", "只赚「1万」"],
+    ["股价翻倍", "到手「100万」", "最多「5万」"],
+    ["股价没涨", "最大亏「5-10万」权利金", "可能长期套牢"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为金融科普示例，不构成投资建议。个股期权属于高风险衍生品，权利金可能全部损失，杠杆在放大收益的同时也会放大风险，实际操作需结合标的、到期时间、行权价等因素，请咨询持牌投资顾问。",
+  "tags": ["个股期权", "大盘5000点", "高杠杆"],
+  "customCss": ".pz-content.tpl-green{--accent:#facc15;--accent-2:#eab308;--accent-3:#ca8a04;--accent-deep:#854d0e;--accent-ink:#fef08a;--sage:#fde047;--up:#facc15;--risk:#fb923c;--panel-border:rgba(250,204,21,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#0a1a33 0%,#051020 44%,#020814 74%,#01040a 100%)}.pz-bar .fill{background:linear-gradient(90deg,#854d0e 0%,#ca8a04 42%,#facc15 76%,#fef08a 100%);box-shadow:0 0 10px rgba(250,204,21,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(250,204,21,.08);border-bottom:1px solid rgba(250,204,21,.25)}.pz-sky svg g{fill:#8b6914}.pz-sky svg g[stroke]{stroke:#8b6914}"
+}

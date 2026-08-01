@@ -1,0 +1,25 @@
+{
+  "kicker": "LEVERAGE · 杠杆思维",
+  "title1": "付定金锁房价，",
+  "title2": "期权锁股价！",
+  "subtitle": "看懂\"金融定金\"的底层逻辑",
+  "chartLabel": "资金效率对比指数",
+  "bars": [
+    {"lab": "资金利用率", "v": 96},
+    {"lab": "收益天花板", "v": 94},
+    {"lab": "风险下限", "v": 85},
+    {"lab": "操作灵活度", "v": 82}
+  ],
+  "tableLabel": "5万块，买房定金 vs 股票期权",
+  "tableHead": ["场景", "房产定金", "个股期权"],
+  "tableRows": [
+    ["投入", "「5万」定金", "「5万」权利金"],
+    ["锁定标的", "「100万」房子", "「100万」股票"],
+    ["房价上涨", "赚整套涨幅", "赚全额涨幅"],
+    ["房价下跌", "最多亏「5万」", "最多亏「5万」"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为科普示例，不构成投资建议。房产定金与场外期权在合约结构、流动性、风险特征上存在差异，个股期权杠杆高、时间价值会衰减，请咨询持牌投资顾问。",
+  "tags": ["场外个股期权", "定金思维", "风险封顶"],
+  "customCss": ".pz-content.tpl-green{--accent:#facc15;--accent-2:#eab308;--accent-3:#ca8a04;--accent-deep:#854d0e;--accent-ink:#fef08a;--sage:#fde047;--up:#facc15;--risk:#fb923c;--panel-border:rgba(250,204,21,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#2a1f05 0%,#1a1205 44%,#0f0a03 74%,#080500 100%)}.pz-bar .fill{background:linear-gradient(90deg,#854d0e 0%,#ca8a04 42%,#facc15 76%,#fef08a 100%);box-shadow:0 0 10px rgba(250,204,21,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(250,204,21,.08);border-bottom:1px solid rgba(250,204,21,.25)}.pz-sky svg g{fill:#8b6914}.pz-sky svg g[stroke]{stroke:#8b6914}"
+}

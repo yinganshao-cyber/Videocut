@@ -1,0 +1,25 @@
+{
+  "kicker": "RIGHT · 优先购买权",
+  "title1": "演唱会优先抢票，",
+  "title2": "就是场外期权！",
+  "subtitle": "一张预约券，撬动20倍收益空间",
+  "chartLabel": "期权魅力四维评分",
+  "bars": [
+    {"lab": "以小博大", "v": 97},
+    {"lab": "风险封顶", "v": 89},
+    {"lab": "无需补仓", "v": 86},
+    {"lab": "灵活弃权", "v": 84}
+  ],
+  "tableLabel": "5万块买\"预约券\" vs 买股票",
+  "tableHead": ["结果", "场外期权", "直接持股"],
+  "tableRows": [
+    ["投入", "「5万」权利金", "「5万」现金"],
+    ["名义仓位", "「100万」股票", "「5万」股票"],
+    ["涨「30%」", "赚「30万」", "赚「1.5万」"],
+    ["跌惨了", "亏光「5万」即止", "可能持续套牢"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为科普示例，不构成投资建议。场外个股期权有时间价值衰减、波动率影响等风险，权利金可能全部损失，请咨询持牌投资顾问。",
+  "tags": ["场外个股期权", "优先购买权", "非线性收益"],
+  "customCss": ".pz-content.tpl-green{--accent:#22d3ee;--accent-2:#06b6d4;--accent-3:#0891b2;--accent-deep:#0e7490;--accent-ink:#cffafe;--sage:#67e8f9;--up:#22d3ee;--risk:#fbbf24;--panel-border:rgba(34,211,238,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#082c31 0%,#051a1d 44%,#031012 74%,#010607 100%)}.pz-bar .fill{background:linear-gradient(90deg,#0e7490 0%,#0891b2 42%,#22d3ee 76%,#cffafe 100%);box-shadow:0 0 10px rgba(34,211,238,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(34,211,238,.08);border-bottom:1px solid rgba(34,211,238,.25)}.pz-sky svg g{fill:#155e75}.pz-sky svg g[stroke]{stroke:#155e75}"
+}

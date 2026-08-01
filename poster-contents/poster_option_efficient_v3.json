@@ -1,0 +1,25 @@
+{
+  "kicker": "RISK · 风险可控",
+  "title1": "下跌亏损封顶，",
+  "title2": "无需补仓不爆仓！",
+  "subtitle": "个股期权买方的\"温柔杠杆\"：最坏情况只亏权利金",
+  "chartLabel": "风险控制能力对比",
+  "bars": [
+    {"lab": "亏损封顶", "v": 98},
+    {"lab": "无需补仓", "v": 95},
+    {"lab": "无强平风险", "v": 96},
+    {"lab": "资金占用低", "v": 90}
+  ],
+  "tableLabel": "极端下跌时，两种工具差异",
+  "tableHead": ["风险场景", "个股期权买方", "融资买股票"],
+  "tableRows": [
+    ["股价腰斩", "亏「5万」权利金", "可能爆仓强平"],
+    ["连续跌停", "无需追加资金", "需补仓或割肉"],
+    ["黑天鹅事件", "损失有限", "亏损可能无底"],
+    ["心理压力", "睡得着觉", "寝食难安"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为金融科普示例，不构成投资建议。个股期权买方风险有限，但权利金可能全部损失；卖方风险理论上无限，请区分买卖双方角色并咨询专业人士。",
+  "tags": ["个股期权", "风险封顶", "无强平"],
+  "customCss": ".pz-content.tpl-green{--accent:#22d3ee;--accent-2:#06b6d4;--accent-3:#0891b2;--accent-deep:#0e7490;--accent-ink:#cffafe;--sage:#67e8f9;--up:#22d3ee;--risk:#fbbf24;--panel-border:rgba(34,211,238,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#082c31 0%,#051a1d 44%,#031012 74%,#010607 100%)}.pz-bar .fill{background:linear-gradient(90deg,#0e7490 0%,#0891b2 42%,#22d3ee 76%,#cffafe 100%);box-shadow:0 0 10px rgba(34,211,238,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(34,211,238,.08);border-bottom:1px solid rgba(34,211,238,.25)}.pz-sky svg g{fill:#155e75}.pz-sky svg g[stroke]{stroke:#155e75}"
+}

@@ -1,0 +1,27 @@
+{
+  "kicker": "BULL RUN · 聪明仓位",
+  "title1": "牛市来了，",
+  "title2": "别只会满仓干",
+  "subtitle": "用期权参与行情，「95万」现金仍可再配置",
+  "concepts": [
+    {"icon": "🔒", "lab": "满仓股票", "hint": "全部现金押注单一方向", "level": 35, "tone": "stock"},
+    {"icon": "⚖️", "lab": "期权+现金", "hint": "5万跟涨+95万机动", "level": 92, "tone": "opt"},
+    {"icon": "📊", "lab": "组合优势", "hint": "分散风险、灵活加仓", "level": 86, "tone": "fut"}
+  ],
+  "contrast": {
+    "a": {"lab": "满仓最大回撤", "val": "可能亏「30万+」", "tone": "stock"},
+    "b": {"lab": "期权最大回撤", "val": "仅「5万」权利金", "tone": "opt"}
+  },
+  "tableLabel": "两种仓位策略对比",
+  "tableHead": ["维度", "满仓买股票", "5万期权+现金"],
+  "tableRows": [
+    ["资金占用", "「100万」锁死", "仅「5万」锁定"],
+    ["涨「30%」", "赚「30万」", "同样赚「30万」"],
+    ["跌「30%」", "亏「30万」", "亏「5万」+现金 intact"],
+    ["机动性", "无", "「95万」可再布局"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本策略仅为资金配置思路示例，不构成投资建议。期权有到期日限制，标的未涨可能损失全部权利金；请根据自身风险偏好与资金状况谨慎决策。",
+  "tags": ["仓位管理", "现金为王", "期权策略"],
+  "customCss": ".pz-content.tpl-neon{--accent:#34d399;--accent-2:#2dd4bf}.tone-opt{--tone:#34d399}.tone-stock{--tone:#2dd4bf}.tone-fut{--tone:#5eead4}.pz-frame .tl{border-top-color:rgba(52,211,153,.5);border-left-color:rgba(52,211,153,.5)}.pz-frame .tr{border-top-color:rgba(45,212,191,.5);border-right-color:rgba(45,212,191,.5)}.pz-frame .bl{border-bottom-color:rgba(45,212,191,.5);border-left-color:rgba(45,212,191,.5)}.pz-frame .br{border-bottom-color:rgba(52,211,153,.5);border-right-color:rgba(52,211,153,.5)}.pz-kicker{color:var(--accent-2)}.pz-kicker::before{background:linear-gradient(90deg,var(--accent),transparent)}"
+}

@@ -1,0 +1,25 @@
+{
+  "kicker": "PROFIT · 收益放大",
+  "title1": "行情来了，",
+  "title2": "收益随行情成倍放大！",
+  "subtitle": "涨10%赚10万，翻倍赚100万，个股期权的爆发力",
+  "chartLabel": "不同涨幅下收益对比（单位：万）",
+  "bars": [
+    {"lab": "涨10%", "v": 20},
+    {"lab": "涨20%", "v": 40},
+    {"lab": "涨50%", "v": 100},
+    {"lab": "翻倍", "v": 100}
+  ],
+  "tableLabel": "5万权利金 vs 5万本金，收益差多少",
+  "tableHead": ["行情涨幅", "个股期权收益", "全款买入收益"],
+  "tableRows": [
+    ["「10%」", "「10万」", "「0.5万」"],
+    ["「20%」", "「20万」", "「1万」"],
+    ["「50%」", "「50万」", "「2.5万」"],
+    ["翻倍", "「100万」", "「5万」"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为金融科普示例，不构成投资建议。个股期权收益放大的同时伴随权利金损失风险，时间价值和波动率会显著影响实际收益，请理性评估。",
+  "tags": ["个股期权", "收益放大", "翻倍行情"],
+  "customCss": ".pz-content.tpl-green{--accent:#fb7185;--accent-2:#f43f5e;--accent-3:#e11d48;--accent-deep:#9f1239;--accent-ink:#ffe4e6;--sage:#fda4af;--up:#fb7185;--risk:#fbbf24;--panel-border:rgba(251,113,133,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#2a0a11 0%,#18050a 44%,#0d0305 74%,#050102 100%)}.pz-bar .fill{background:linear-gradient(90deg,#9f1239 0%,#e11d48 42%,#fb7185 76%,#ffe4e6 100%);box-shadow:0 0 10px rgba(251,113,133,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(251,113,133,.08);border-bottom:1px solid rgba(251,113,133,.25)}.pz-sky svg g{fill:#9f1239}.pz-sky svg g[stroke]{stroke:#9f1239}"
+}

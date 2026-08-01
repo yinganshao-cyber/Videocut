@@ -1,0 +1,26 @@
+{
+  "kicker": "OPTIONS · 期权博弈反弹",
+  "title1": "出清尾声",
+  "title2": "用期权抢反弹",
+  "subtitle": "小资金也能博弈大级别行情",
+  "chartLabel": "场外期权参与优势",
+  "bars": [
+    {"lab": "风险可控", "v": 95},
+    {"lab": "资金效率", "v": 92},
+    {"lab": "策略多元", "v": 88},
+    {"lab": "上行弹性", "v": 85}
+  ],
+  "tableLabel": "场外期权 vs 直接买股票",
+  "tableHead": ["维度", "场外期权", "直接买股票"],
+  "tableRows": [
+    ["资金占用", "「5%-8%」成本", "需全额本金"],
+    ["名义本金", "可获「100万」收益权", "100万换100万持仓"],
+    ["最大亏损", "锁定为权利金", "可能深套"],
+    ["策略选择", "价差组合/备兑策略", "只能单向持有"],
+    ["适用场景", "底部博弈反弹", "长期配置"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "场外期权适合有明确方向判断、风险承受能力较强的投资者。买方最大损失为全部权利金，若到期标的未按预期方向运行，权利金可能归零。本文仅做工具科普。",
+  "tags": ["5%-8%成本", "100万名义本金", "价差组合"],
+  "customCss": ".pz-content.tpl-green{--accent:#22d3ee;--accent-2:#06b6d4;--accent-3:#0891b2;--accent-deep:#164e63;--accent-ink:#a5f3fc;--sage:#67e8f9;--up:#22d3ee;--risk:#f472b6;--panel-border:rgba(34,211,238,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#082f49 0%,#042536 44%,#021a25 74%,#010d12 100%)}.pz-bar .fill{background:linear-gradient(90deg,#164e63 0%,#0891b2 42%,#22d3ee 76%,#a5f3fc 100%);box-shadow:0 0 10px rgba(34,211,238,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(34,211,238,.08);border-bottom:1px solid rgba(34,211,238,.25)}.pz-sky svg g{fill:#155e75}.pz-sky svg g[stroke]{stroke:#155e75}"
+}

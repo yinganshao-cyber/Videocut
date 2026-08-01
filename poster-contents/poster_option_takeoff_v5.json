@@ -1,0 +1,24 @@
+{
+  "kicker": "OPTION · 认知差红利",
+  "title1": "99%的散户还不知道，",
+  "title2": "谁先运用谁先拿到金钥匙",
+  "subtitle": "当大多数人还在用「5万」买「5万」股票，聪明人已经在用期权换「100万」名义收益",
+  "chartLabel": "个股期权认知红利窗口",
+  "bars": [
+    {"lab": "市场认知度", "v": 15},
+    {"lab": "工具先进性", "v": 96},
+    {"lab": "先发优势", "v": 94}
+  ],
+  "tableLabel": "会用期权 vs 不会用期权，差距在哪？",
+  "tableHead": ["行情表现", "会用期权", "只会买股票"],
+  "tableRows": [
+    ["上涨「10%」", "到手「10万」", "到手「0.5万」"],
+    ["上涨「20%」", "到手「20万」", "到手「1万」"],
+    ["股价翻倍", "到手「100万」", "到手「5万」"],
+    ["股价下跌", "最大亏「5-10万」权利金", "亏损无上限"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "本图仅为金融科普示例，不构成投资建议。个股期权属于高风险衍生品，权利金可能全部损失，杠杆在放大收益的同时也会放大风险，实际操作需结合标的、到期时间、行权价等因素，请咨询持牌投资顾问。",
+  "tags": ["个股期权", "认知差", "财富金钥匙"],
+  "customCss": ".pz-content.tpl-green{--accent:#c084fc;--accent-2:#a855f7;--accent-3:#9333ea;--accent-deep:#581c87;--accent-ink:#f3e8ff;--sage:#d8b4fe;--up:#c084fc;--risk:#fb923c;--panel-border:rgba(192,132,252,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#1e1038 0%,#120824 44%,#080412 74%,#030108 100%)}.pz-bar .fill{background:linear-gradient(90deg,#581c87 0%,#9333ea 42%,#a855f7 76%,#c084fc 100%);box-shadow:0 0 10px rgba(192,132,252,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(192,132,252,.08);border-bottom:1px solid rgba(192,132,252,.25)}.pz-sky svg g{fill:#5b2186}.pz-sky svg g[stroke]{stroke:#5b2186}"
+}

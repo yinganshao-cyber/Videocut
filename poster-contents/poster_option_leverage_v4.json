@@ -1,0 +1,27 @@
+{
+  "kicker": "SAFE LEVERAGE · 温柔加杠杆",
+  "title1": "不爆仓、不补仓，",
+  "title2": "期权的温柔杠杆",
+  "subtitle": "给牛市加杠杆，也给风险设边界",
+  "concepts": [
+    {"icon": "💣", "lab": "期货杠杆", "hint": "保证金不足会爆仓", "level": 78, "tone": "stock"},
+    {"icon": "🧘", "lab": "个股期权", "hint": "无保证金、无爆仓", "level": 96, "tone": "opt"},
+    {"icon": "🛡️", "lab": "风险边界", "hint": "最大亏损即权利金", "level": 93, "tone": "fut"}
+  ],
+  "contrast": {
+    "a": {"lab": "期权最坏情况", "val": "亏完「5万」权利金", "tone": "opt"},
+    "b": {"lab": "期货最坏情况", "val": "爆仓+追加保证金", "tone": "stock"}
+  },
+  "tableLabel": "杠杆工具风险对比",
+  "tableHead": ["维度", "期货", "个股期权"],
+  "tableRows": [
+    ["杠杆倍数", "10-20倍", "可达「20倍」"],
+    ["爆仓风险", "有，需追加", "「无爆仓」"],
+    ["补仓要求", "强制", "「无需补仓」"],
+    ["最大亏损", "可能超过本金", "「限于权利金」"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "「不爆仓」不等于「无风险」。个股期权权利金可能全部损失，且存在流动性、对手方等风险。本图不构成投资建议，请充分了解产品后决策。",
+  "tags": ["不爆仓", "无需补仓", "风险封顶"],
+  "customCss": ".pz-content.tpl-neon{--accent:#fbbf24;--accent-2:#f59e0b}.tone-opt{--tone:#fbbf24}.tone-stock{--tone:#f59e0b}.tone-fut{--tone:#fcd34d}.pz-frame .tl{border-top-color:rgba(251,191,36,.5);border-left-color:rgba(251,191,36,.5)}.pz-frame .tr{border-top-color:rgba(245,158,11,.5);border-right-color:rgba(245,158,11,.5)}.pz-frame .bl{border-bottom-color:rgba(245,158,11,.5);border-left-color:rgba(245,158,11,.5)}.pz-frame .br{border-bottom-color:rgba(251,191,36,.5);border-right-color:rgba(251,191,36,.5)}.pz-kicker{color:var(--accent-2)}.pz-kicker::before{background:linear-gradient(90deg,var(--accent),transparent)}"
+}

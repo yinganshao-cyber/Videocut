@@ -1,0 +1,25 @@
+{
+  "kicker": "LEVERAGE · 以小博大不是唯一解",
+  "title1": "「5万」权利金，",
+  "title2": "守住「100万」仓位",
+  "subtitle": "用有限成本，置换无限下行保护",
+  "chartLabel": "期权保护机制评分",
+  "bars": [
+    {"lab": "成本可控", "v": 98},
+    {"lab": "风险封顶", "v": 95},
+    {"lab": "收益对称", "v": 90},
+    {"lab": "操作灵活", "v": 87}
+  ],
+  "tableLabel": "花小钱，办大事",
+  "tableHead": ["维度", "个股期权对冲", "直接持股"],
+  "tableRows": [
+    ["投入资金", "「5万」权利金", "「100万」本金"],
+    ["上涨「20%」", "收益≈「20万」", "收益≈「20万」"],
+    ["下跌「20%」", "最大亏「5万」", "亏「20万」"],
+    ["盈亏比", "「1:4」风险收益比", "「1:1」线性波动"]
+  ],
+  "notesLabel": "申明 · 补充 · 备注",
+  "notes": "场外个股期权通过支付权利金获得约定期间内以名义本金参与标的涨跌的权利。权利金即为最大亏损，但标的持续下跌时仍可能全部损失权利金，请充分评估自身风险承受能力。",
+  "tags": ["名义本金", "权利金封顶", "非线性杠杆"],
+  "customCss": ".pz-content.tpl-green{--accent:#22d3ee;--accent-2:#06b6d4;--accent-3:#0891b2;--accent-deep:#164e63;--accent-ink:#cffafe;--sage:#67e8f9;--up:#22d3ee;--risk:#f97316;--panel-border:rgba(34,211,238,.18)}.poster.tpl-green{background:radial-gradient(125% 80% at 50% -10%,#082c31 0%,#05191d 44%,#021012 74%,#01080a 100%)}.pz-bar .fill{background:linear-gradient(90deg,#164e63 0%,#0891b2 42%,#22d3ee 76%,#cffafe 100%);box-shadow:0 0 10px rgba(34,211,238,.28),inset 0 1px 0 rgba(255,255,255,.22)}.pz-table thead th{background:rgba(34,211,238,.08);border-bottom:1px solid rgba(34,211,238,.25)}.pz-sky svg g{fill:#115e59}.pz-sky svg g[stroke]{stroke:#115e59}"
+}
