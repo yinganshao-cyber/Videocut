@@ -22,51 +22,69 @@
     catch (e) { return null; }
   }
 
-  var currentVideoSources = []; // 背景视频来源 [{file, url}]，url 为已上传可持久化地址
-  var lastBgImage = "";         // 最近一次上传的背景图 dataURL（持久化用）
+  var currentVideoSources = []; // 背景视频来源 [{file, url}]，url 为 /file?p= 引用
+  var currentBgImageSource = null; // 背景图来源（/file?p= 引用）；null = 默认无背景图
   var pendingUploads = [];      // 进行中的媒体上传 Promise（保存前需 flush 再落库）
 
   /* ---------- 构建工具栏 DOM ---------- */
   panelHost.innerHTML =
     '<div class="tb">' +
-      '<div class="tb-title">调整 / 导出</div>' +
-
       '<div class="tb-sec">' +
-        '<div class="tb-h"><span class="dot"></span>字体缩放</div>' +
-        '<input type="range" id="tb-font" min="-20" max="30" value="0" />' +
-        '<div class="tb-val" id="tb-font-v">0%（原始大小）</div>' +
+        '<div class="tb-head-row">' +
+          '<div class="tb-h"><span class="dot"></span>字体缩放</div>' +
+          '<input type="range" id="tb-font" min="-20" max="30" value="0" />' +
+          '<span class="tb-rowval" id="tb-font-v">0%</span>' +
+        '</div>' +
       '</div>' +
 
       '<div class="tb-sec">' +
-        '<div class="tb-h"><span class="dot"></span>背景缩放</div>' +
-        '<input type="range" id="tb-zoom" min="0" max="20" value="6" />' +
-        '<div class="tb-val" id="tb-zoom-v">+6%</div>' +
+        '<div class="tb-head-row">' +
+          '<div class="tb-h"><span class="dot"></span>背景缩放</div>' +
+          '<input type="range" id="tb-zoom" min="0" max="20" value="6" />' +
+          '<span class="tb-rowval" id="tb-zoom-v">+6%</span>' +
+        '</div>' +
       '</div>' +
 
       '<div class="tb-sec">' +
-        '<div class="tb-h"><span class="dot"></span>玻璃框</div>' +
-        '<label class="tb-lab">颜色 <input type="color" id="tb-color" value="#000000" /></label>' +
-        '<label class="tb-lab">透明度 <span id="tb-alpha-v">50</span>%' +
-          '<input type="range" id="tb-alpha" min="0" max="100" value="50" /></label>' +
-        '<label class="tb-lab">模糊 <span id="tb-blur-v">5</span>px' +
-          '<input type="range" id="tb-blur" min="0" max="40" value="5" /></label>' +
+        '<div class="tb-grp-title"><span class="dot"></span>玻璃框</div>' +
+        '<div class="tb-row">' +
+          '<span class="tb-rlab">颜色</span>' +
+          '<input type="color" id="tb-color" value="#000000" />' +
+        '</div>' +
+        '<div class="tb-row">' +
+          '<span class="tb-rlab">透明度</span>' +
+          '<input type="range" id="tb-alpha" min="0" max="100" value="50" />' +
+          '<span class="tb-rval"><span id="tb-alpha-v">50</span>%</span>' +
+        '</div>' +
+        '<div class="tb-row">' +
+          '<span class="tb-rlab">模糊</span>' +
+          '<input type="range" id="tb-blur" min="0" max="40" value="5" />' +
+          '<span class="tb-rval"><span id="tb-blur-v">5</span>px</span>' +
+        '</div>' +
       '</div>' +
 
       '<div class="tb-sec">' +
-        '<div class="tb-h"><span class="dot"></span>背景图</div>' +
-        '<label class="tb-file"><input type="file" id="tb-bgimg" accept="image/*" /><span class="tb-file-btn">选择图片</span><span class="tb-file-name" id="tb-bgimg-name">未选择</span></label>' +
+        '<div class="tb-head-row">' +
+          '<div class="tb-h"><span class="dot"></span>背景图</div>' +
+          '<div class="tb-dd" id="tb-bgimg"></div>' +
+        '</div>' +
+        '<div class="tb-sub"></div>' +
       '</div>' +
 
       '<div class="tb-sec">' +
-        '<div class="tb-h"><span class="dot"></span>背景视频</div>' +
-        '<label class="tb-file"><input type="file" id="tb-vid" accept="video/*" multiple /><span class="tb-file-btn">选择视频</span><span class="tb-file-name" id="tb-vid-name">未选择</span></label>' +
-        '<div class="tb-sub" id="tb-vid-info">未选择（选后即时预览，刷新后保留）</div>' +
+        '<div class="tb-head-row">' +
+          '<div class="tb-h"><span class="dot"></span>背景视频</div>' +
+          '<div class="tb-dd" id="tb-vid" data-multiple="1"></div>' +
+        '</div>' +
+        '<div class="tb-sub" id="tb-vid-info"></div>' +
       '</div>' +
 
       '<div class="tb-sec">' +
-        '<div class="tb-h"><span class="dot"></span>背景音乐</div>' +
-        '<label class="tb-file"><input type="file" id="tb-audio" accept="audio/*" /><span class="tb-file-btn">选择音频</span><span class="tb-file-name" id="tb-audio-name">未选择</span></label>' +
-        '<div class="tb-sub" id="tb-audio-info">未选择（选后即时试听，首尾各 1s 渐强/渐弱，刷新后保留）</div>' +
+        '<div class="tb-head-row">' +
+          '<div class="tb-h"><span class="dot"></span>背景音乐</div>' +
+          '<div class="tb-dd" id="tb-audio"></div>' +
+        '</div>' +
+        '<div class="tb-sub" id="tb-audio-info"></div>' +
       '</div>' +
 
       '<details class="tb-sec tb-details">' +
@@ -94,8 +112,8 @@
   var elZoom = $('tb-zoom'), elZoomV = $('tb-zoom-v');
   var elColor = $('tb-color'), elAlpha = $('tb-alpha'), elAlphaV = $('tb-alpha-v');
   var elBlur = $('tb-blur'), elBlurV = $('tb-blur-v');
-  var elBgImg = $('tb-bgimg'), elVid = $('tb-vid'), elVidInfo = $('tb-vid-info');
-  var elAudio = $('tb-audio'), elAudioInfo = $('tb-audio-info');
+  var elBgImg = null, elVid = null, elVidInfo = $('tb-vid-info');
+  var elAudio = null, elAudioInfo = $('tb-audio-info');
   var elJson = $('tb-json'), elRes = $('tb-res'), elMp4 = $('tb-mp4');
   var elStatus = $('tb-status');
 
@@ -126,7 +144,7 @@
     var b = bridge(); if (!b) return;
     var pct = parseInt(elFont.value, 10) || 0;
     b.setFontScale(pct);
-    elFontV.textContent = (pct > 0 ? '+' : '') + pct + '%' + (pct === 0 ? '（原始大小）' : '');
+    elFontV.textContent = (pct > 0 ? '+' : '') + pct + '%';
     paintSlider(elFont);
     markDirty();
   });
@@ -135,7 +153,7 @@
     var b = bridge(); if (!b) return;
     var pct = parseInt(elZoom.value, 10) || 0;
     b.setBgZoom(pct);
-    elZoomV.textContent = '+' + pct + '%' + (pct === 0 ? '（原始大小）' : '');
+    elZoomV.textContent = '+' + pct + '%';
     paintSlider(elZoom);
     markDirty();
   });
@@ -152,64 +170,9 @@
   elAlpha.addEventListener('input', applyPanel);
   elBlur.addEventListener('input', applyPanel);
 
-  elBgImg.addEventListener('change', function (e) {
-    var b = bridge(); if (!b) return;
-    var file = e.target.files && e.target.files[0];
-    var nameEl = $('tb-bgimg-name');
-    if (!file) { if (nameEl) nameEl.textContent = '未选择'; return; }
-    if (nameEl) nameEl.textContent = file.name;
-    var r = new FileReader();
-    r.onload = function () { lastBgImage = r.result; b.setBgImage(r.result); setStatus('背景图已更新'); markDirty(); };
-    r.onerror = function () { setStatus('背景图读取失败'); };
-    r.readAsDataURL(file);
-  });
-
-  elVid.addEventListener('change', function (e) {
-    var b = bridge(); if (!b) return;
-    var files = Array.prototype.slice.call((e.target.files) || []);
-    var nameEl = $('tb-vid-name');
-    if (!files.length) {
-      currentVideoSources = [];
-      if (b.setVideoFiles) b.setVideoFiles([]);
-      if (nameEl) nameEl.textContent = '未选择';
-      elVidInfo.textContent = '未选择（选后即时预览，刷新后保留）';
-      markDirty();
-      return;
-    }
-    if (nameEl) nameEl.textContent = files.length === 1 ? files[0].name : files.length + ' 个视频';
-    currentVideoSources = files.map(function (f) { return { file: f, url: null }; });
-    b.setVideoFiles(files);   // 立即以本地 File 预览
-    elVidInfo.textContent = '已选择 ' + files.length + ' 个视频（上传中…）';
-    files.forEach(function (f, i) { uploadMedia(f, 'video', i); });  // 异步落地，拿到可持久化 URL
-    markDirty();
-  });
-
-  function applyAudio() {
-    var b = bridge(); if (!b) return;
-    if (!currentAudioSource) return;
-    var src = currentAudioSource.url || currentAudioSource.file;
-    if (!src) return;
-    if (b.setAudio) b.setAudio(src, 0, 1, 1);
-    elAudioInfo.textContent = '♪ ' + ((currentAudioSource.file && currentAudioSource.file.name) || '音频') + '（首尾各 1s 渐变）';
-  }
-  elAudio.addEventListener('change', function (e) {
-    var b = bridge(); if (!b) return;
-    var file = e.target.files && e.target.files[0];
-    var nameEl = $('tb-audio-name');
-    if (!file) {
-      currentAudioSource = null;
-      if (b.setAudio) b.setAudio(null);          // 清除 → 渐弱停止
-      if (nameEl) nameEl.textContent = '未选择';
-      elAudioInfo.textContent = '未选择（选后即时试听，刷新后保留）';
-      markDirty();
-      return;
-    }
-    currentAudioSource = { file: file, url: null };
-    if (nameEl) nameEl.textContent = file.name;
-    applyAudio();
-    elAudioInfo.textContent = '♪ ' + file.name + '（上传中…）';
-    uploadMedia(file, 'audio', 0);   // 异步落地，拿到可持久化 URL
-  });
+  // 背景图 / 背景视频 / 背景音乐 的选择不再用原生 <select>，
+  // 改为与产品暗金风格一致的自定义下拉组件（见下方 MediaDropdown 实现）：
+  // 背景图、背景音乐为单选；背景视频为多选（每项带金色勾选框，可叠加多个）。
 
   var jsonTimer;
   elJson.addEventListener('input', function () {
@@ -255,7 +218,7 @@
     return {
       font: elFont.value, zoom: elZoom.value,
       color: elColor.value, alpha: elAlpha.value, blur: elBlur.value,
-      bgImage: lastBgImage || '',
+      bgImage: currentBgImageSource || '',
       content: elJson.value || '',
       res: elRes.value || '1080',
       // 视频/音频持久化为已上传的 URL（刷新后可凭 URL 重新加载预览与合成）
@@ -291,12 +254,12 @@
       .then(function (url) {
         if (kind === 'audio') {
           if (currentAudioSource) currentAudioSource.url = url;
-          elAudioInfo.textContent = '♪ ' + ((currentAudioSource && currentAudioSource.file && currentAudioSource.file.name) || '音频') + '（已保存，刷新不丢失）';
+          elAudioInfo.textContent = '1个音乐';
         } else {
           var s = currentVideoSources[idx];
           if (s) s.url = url;
           var done = currentVideoSources.filter(function (x) { return x.url; }).length;
-          elVidInfo.textContent = '已选择 ' + currentVideoSources.length + ' 个视频（' + done + '/' + currentVideoSources.length + ' 已保存）';
+          elVidInfo.textContent = currentVideoSources.length + ' 个视频';
         }
         return url;
       })
@@ -310,6 +273,220 @@
   }
   // 供外壳保存前等待所有上传完成（保证 buildState 已拿到 url）
   window.__flushUploads = function () { return Promise.all(pendingUploads); };
+
+  /* ---------- 媒体库下拉（文件夹锁定：images / videos / music）---------- */
+  // 三个下拉框各自固定读取对应文件夹的媒体文件，选择后以 /file?p=<绝对路径> 引用，
+  // 保存海报时只存路径、不复制媒体文件（零复制媒体库）。
+  function escAttr(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;")
+                    .replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+  function pathRef(abs) { return "/file?p=" + encodeURIComponent(abs); }
+  function decodeFileUrl(url) {
+    if (typeof url !== "string") return "";
+    var m = /^\/file\?p=(.+)$/.exec(url);
+    if (!m) return "";
+    try { return decodeURIComponent(m[1]); } catch (e) { return ""; }
+  }
+  /* ---------- 媒体库自定义下拉（文件夹锁定：images / videos / music）---------- */
+  // 与产品暗金风格统一：暗色玻璃面板 + 金色高亮，点击外部自动关闭。
+  // 背景图 / 背景音乐：单选（点选即生效）；背景视频：多选（每项金框勾选，可叠加多个）。
+  // 选中后统一以 /file?p=<绝对路径> 引用，保存海报只存路径、不复制媒体（零复制媒体库）。
+  var _openDropdown = null; // 当前打开的下拉（用于点击外部关闭）
+
+  function MediaDropdown(container, opts) {
+    var self = this;
+    this.container = container;
+    this.folder = opts.folder;
+    this.multiple = !!opts.multiple;
+    this.labelOne = opts.labelOne || '';   // 单选触发器的简洁数量文案（如「1个音乐」），为空则回退显示文件名
+    this.onChange = opts.onChange || function () {};
+    this.entries = [];
+    this.selected = [];   // 选中的绝对路径数组
+    this.open = false;
+
+    container.classList.add('tb-dd');
+    this.trigger = document.createElement('div');
+    this.trigger.className = 'tb-dd-trigger';
+    this.trigger.innerHTML =
+      '<span class="tb-dd-label">（默认）</span>' +
+      '<svg class="tb-dd-caret" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+    this.labelEl = this.trigger.querySelector('.tb-dd-label');
+    this.panel = document.createElement('div');
+    this.panel.className = 'tb-dd-panel';
+    this.panel.style.display = 'none';
+    container.appendChild(this.trigger);
+    container.appendChild(this.panel);
+
+    this.trigger.addEventListener('click', function (e) { e.stopPropagation(); self.toggle(); });
+    document.addEventListener('click', function (e) {
+      if (_openDropdown && !_openDropdown.container.contains(e.target)) _openDropdown.close();
+    });
+
+    this.load();
+  }
+  MediaDropdown.prototype._ico = function (type) {
+    if (type === 'audio') return '♪';
+    if (type === 'video') return '🎬';
+    return '🖼';
+  };
+  MediaDropdown.prototype.load = function () {
+    var self = this;
+    fetch('/api/media-folder?folder=' + encodeURIComponent(this.folder))
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        self.entries = (d && d.ok && !d.missing && d.entries) ? d.entries : [];
+        self.render();
+      })
+      .catch(function () { self.entries = []; self.render(); });
+  };
+  MediaDropdown.prototype.render = function () {
+    var self = this;
+    this.panel.innerHTML = '';
+
+    var head = document.createElement('div');
+    head.className = 'tb-dd-head';
+    var def = document.createElement('div');
+    def.className = 'tb-dd-item' + (this.selected.length ? '' : ' selected');
+    def.innerHTML = '<span class="tb-dd-ico">⟲</span><span class="tb-dd-name">（默认）</span>';
+    def.addEventListener('click', function (e) { e.stopPropagation(); self.clear(); self.close(); });
+    head.appendChild(def);
+    if (this.multiple && this.selected.length) {
+      var clr = document.createElement('span');
+      clr.className = 'tb-dd-clear';
+      clr.textContent = '清空';
+      clr.addEventListener('click', function (e) { e.stopPropagation(); self.clear(); });
+      head.appendChild(clr);
+    }
+    this.panel.appendChild(head);
+
+    if (!this.entries.length) {
+      var empty = document.createElement('div');
+      empty.className = 'tb-dd-empty';
+      empty.textContent = '媒体库为空（' + this.folder + '）';
+      this.panel.appendChild(empty);
+      this.updateLabel();
+      return;
+    }
+    this.entries.forEach(function (e) {
+      var item = document.createElement('div');
+      var isSel = self.selected.indexOf(e.abs) >= 0;
+      item.className = 'tb-dd-item' + (isSel ? ' selected' : '');
+      var left = self.multiple
+        ? '<span class="tb-dd-check"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#2a200d" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>'
+        : '<span class="tb-dd-ico">' + self._ico(e.type) + '</span>';
+      item.innerHTML = left + '<span class="tb-dd-name">' + escAttr(e.name) + '</span>';
+      item.addEventListener('click', function (ev) { ev.stopPropagation(); self.toggleItem(e.abs); });
+      self.panel.appendChild(item);
+    });
+    this.updateLabel();
+  };
+  MediaDropdown.prototype.toggleItem = function (abs) {
+    var i = this.selected.indexOf(abs);
+    if (this.multiple) {
+      if (i >= 0) this.selected.splice(i, 1); else this.selected.push(abs);
+      this.render();
+      this.emit();
+    } else {
+      this.selected = [abs];
+      this.render();
+      this.emit();
+      this.close();
+    }
+  };
+  MediaDropdown.prototype.toggle = function () { this.open ? this.close() : this.openPanel(); };
+  MediaDropdown.prototype.openPanel = function () {
+    if (_openDropdown && _openDropdown !== this) _openDropdown.close();
+    this.open = true; this.container.classList.add('open');
+    this.panel.style.display = 'block'; _openDropdown = this;
+  };
+  MediaDropdown.prototype.close = function () {
+    this.open = false; this.container.classList.remove('open');
+    this.panel.style.display = 'none'; if (_openDropdown === this) _openDropdown = null;
+  };
+  MediaDropdown.prototype.emit = function () {
+    if (this.folder === 'videos') {
+      currentVideoSources = this.selected.map(function (a) { return { file: null, url: pathRef(a) }; });
+    } else if (this.folder === 'music') {
+      currentAudioSource = this.selected.length ? { file: null, url: pathRef(this.selected[0]) } : null;
+    } else if (this.folder === 'images') {
+      currentBgImageSource = this.selected.length ? pathRef(this.selected[0]) : null;
+    }
+    this.updateLabel();
+    this.onChange(this.selected.slice());
+  };
+  MediaDropdown.prototype.setSelected = function (absList) {
+    // 仅更新 UI 与内部状态，不触发 onChange（用于恢复持久化设置，避免二次写库/误标脏）
+    this.selected = (absList || []).filter(function (a) { return !!a; });
+    this.render();
+  };
+  MediaDropdown.prototype.clear = function () {
+    this.selected = [];
+    this.render();
+    this.emit();
+  };
+  MediaDropdown.prototype.updateLabel = function () {
+    var self = this;
+    function base(a) { return a.split(/[\\/]/).pop(); }
+    if (!this.selected.length) {
+      this.labelEl.textContent = '（默认）';
+      this.trigger.title = '';
+      return;
+    }
+    if (this.multiple) {
+      if (this.selected.length === 1) {
+        this.labelEl.textContent = this.labelOne || base(this.selected[0]);
+        this.trigger.title = base(this.selected[0]);
+      } else {
+        this.labelEl.textContent = '已选 ' + this.selected.length + ' 个';
+        this.trigger.title = this.selected.map(base).join('、');
+      }
+    } else {
+      this.labelEl.textContent = this.labelOne || base(this.selected[0]);
+      this.trigger.title = base(this.selected[0]);
+    }
+  };
+
+  // 实例化三个媒体库下拉（文件夹锁定，互不越界）
+  elBgImg = new MediaDropdown($('tb-bgimg'), {
+    folder: 'images', multiple: false, labelOne: '1张图片',
+    onChange: function (absList) {
+      var b = bridge(); if (!b) return;
+      var abs = absList[0] || '';
+      if (!abs) { b.setBgImage(''); setStatus('已恢复默认背景（无背景图）'); }
+      else { b.setBgImage(pathRef(abs)); setStatus('背景图：' + abs.split(/[\\/]/).pop()); }
+      markDirty();
+    }
+  });
+  elVid = new MediaDropdown($('tb-vid'), {
+    folder: 'videos', multiple: true,
+    onChange: function (absList) {
+      var b = bridge(); if (!b) return;
+      var urls = absList.map(pathRef);
+      if (b.setVideoFiles) b.setVideoFiles(urls);
+      if (!urls.length) elVidInfo.textContent = '';
+      else elVidInfo.textContent = urls.length + ' 个视频';
+      setStatus(urls.length ? ('已选 ' + urls.length + ' 个视频') : '已清空背景视频');
+      markDirty();
+    }
+  });
+  elAudio = new MediaDropdown($('tb-audio'), {
+    folder: 'music', multiple: false, labelOne: '1个音乐',
+    onChange: function (absList) {
+      var b = bridge(); if (!b) return;
+      var abs = absList[0] || '';
+      if (!abs) {
+        if (b.setAudio) b.setAudio(null);
+        elAudioInfo.textContent = '';
+        setStatus('已清空背景音乐');
+      } else {
+        if (b.setAudio) b.setAudio(pathRef(abs), 0, 1, 1);
+        elAudioInfo.textContent = '1个音乐';
+        setStatus('已选音频');
+      }
+      markDirty();
+    }
+  });
   function restoreState(b, onDone) {
     var name = curName();
     function done() { if (onDone) onDone(); }
@@ -327,13 +504,13 @@
       ? (parseInt(s.font, 10) || 0)
       : (b.getFontScale ? b.getFontScale() : 0);
     elFont.value = fontPct; b.setFontScale(fontPct);
-    elFontV.textContent = (fontPct > 0 ? '+' : '') + fontPct + '%' + (fontPct === 0 ? '（原始大小）' : '');
+    elFontV.textContent = (fontPct > 0 ? '+' : '') + fontPct + '%';
 
     var zoomPct = (s.zoom != null && String(s.zoom) !== '')
       ? (parseInt(s.zoom, 10) || 0)
       : (b.getBgZoom ? b.getBgZoom() : 6);
     elZoom.value = zoomPct; b.setBgZoom(zoomPct);
-    elZoomV.textContent = '+' + zoomPct + '%' + (zoomPct === 0 ? '（原始大小）' : '');
+    elZoomV.textContent = '+' + zoomPct + '%';
 
     var savedPanel = (s.color != null || s.alpha != null || s.blur != null);
     var panel = savedPanel
@@ -347,7 +524,14 @@
     var bg = (typeof s.bgImage === 'string' && s.bgImage)
       ? s.bgImage
       : (b.getBgImage ? b.getBgImage() : '');
-    if (bg) { lastBgImage = bg; b.setBgImage(bg); }
+    if (bg) {
+      currentBgImageSource = bg;
+      b.setBgImage(bg);
+      elBgImg.setSelected([decodeFileUrl(bg)]);
+    } else {
+      currentBgImageSource = null;
+      elBgImg.setSelected([]);
+    }
 
     if (typeof s.content === 'string' && s.content) {
       try { var o = JSON.parse(s.content); elJson.value = s.content; b.setConfig(o); b.render(); }
@@ -359,22 +543,45 @@
 
     if (s.res) elRes.value = String(s.res);
 
-    // 背景视频/音频：用持久化的 URL 重新建立来源并恢复预览
+    // 背景视频/音频：优先用持久化的 URL 恢复；无持久化时回退到海报自身烘焙的默认值
+    // （生成技能在海报末尾调用 setVideoFiles/setAudio 写入），使「背景视频/音乐作为海报默认值」
+    // 在切换/刷新后仍被工具栏识别，可用于 MP4 合成与后续「保存」落库。
     if (Array.isArray(s.videos) && s.videos.length) {
-      currentVideoSources = s.videos.map(function (u) { return { file: null, url: u }; });
-      if (b.setVideoFiles) b.setVideoFiles(s.videos);
-      elVidInfo.textContent = '已选择 ' + s.videos.length + ' 个视频（已恢复）';
-      var vn = $('tb-vid-name'); if (vn) vn.textContent = s.videos.length + ' 个视频';
+      var vAbs = s.videos.map(decodeFileUrl).filter(Boolean);
+      currentVideoSources = vAbs.map(function (a) { return { file: null, url: pathRef(a) }; });
+      if (b.setVideoFiles) b.setVideoFiles(vAbs.map(pathRef));
+      elVidInfo.textContent = vAbs.length + ' 个视频';
+      elVid.setSelected(vAbs);
     } else {
-      currentVideoSources = [];
+      var bakedV = (b.getVideos && b.getVideos()) || [];
+      if (bakedV.length) {
+        var bvAbs = bakedV.map(decodeFileUrl).filter(Boolean);
+        currentVideoSources = bvAbs.map(function (a) { return { file: null, url: pathRef(a) }; });
+        if (b.setVideoFiles) b.setVideoFiles(bakedV);
+        elVidInfo.textContent = bvAbs.length + ' 个视频';
+        elVid.setSelected(bvAbs);
+      } else {
+        currentVideoSources = [];
+        elVidInfo.textContent = '';
+        elVid.setSelected([]);
+      }
     }
     if (s.audio) {
       currentAudioSource = { file: null, url: s.audio };
       if (b.setAudio) b.setAudio(s.audio, 0, 1, 1);
-      elAudioInfo.textContent = '♪ ' + s.audio.split('/').pop() + '（已恢复）';
-      var an = $('tb-audio-name'); if (an) an.textContent = s.audio.split('/').pop();
+      elAudioInfo.textContent = '1个音乐';
+      elAudio.setSelected([decodeFileUrl(s.audio)]);
     } else {
-      currentAudioSource = null;
+      var bakedA = (b.getAudio && b.getAudio()) || '';
+      if (bakedA) {
+        currentAudioSource = { file: null, url: bakedA };
+        if (b.setAudio) b.setAudio(bakedA, 0, 1, 1);
+        elAudioInfo.textContent = '1个音乐';
+        elAudio.setSelected([decodeFileUrl(bakedA)]);
+      } else {
+        currentAudioSource = null;
+        elAudio.setSelected([]);
+      }
     }
     paintSlider(elFont); paintSlider(elZoom); paintSlider(elAlpha); paintSlider(elBlur);
   }
@@ -401,17 +608,18 @@
 
   viewer.addEventListener('load', function () {
     // 切换/刷新海报时先隐藏预览，等「保存值恢复」完成后再淡入，
-    // 避免看到 iframe 烘焙默认 → 保存值 的跳变（如背景缩放 0%→10%）。
+    // 避免看到 iframe 烘焙默认 → 保存值 的跳变（如背景缩放 6%→保存值）。
     viewer.classList.remove('ready');
 
     // 重置跨海报的临时状态：媒体来源必须清空，避免上一张海报的视频/音频残留。
     currentVideoSources = [];
-    elVidInfo.textContent = '未选择（选后即时预览，刷新后保留）';
-    var vidName = $('tb-vid-name'); if (vidName) vidName.textContent = '未选择';
+    elVidInfo.textContent = '';
+    elVid.setSelected([]);
     currentAudioSource = null;
-    elAudio.value = '';
-    elAudioInfo.textContent = '未选择（选后即时试听，刷新后保留）';
-    var audioName = $('tb-audio-name'); if (audioName) audioName.textContent = '未选择';
+    elAudioInfo.textContent = '';
+    elAudio.setSelected([]);
+    currentBgImageSource = null;
+    elBgImg.setSelected([]);
     elJson.value = '';
     setStatus('');
 

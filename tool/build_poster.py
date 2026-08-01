@@ -15,10 +15,11 @@ vendor/ffmpeg/*）不再随每张海报复制，而是由本地服务从 /app �
 不再内联任何工具栏。调整/导出工具栏由海报工具外壳 poster-studio.html 通过
 iframe.contentWindow.__poster 统一提供（studio-toolbar.js）。
 
-模板选择规则（见 tool/templates/registry.json 与 SKILL.md）：
-- 默认 = `template1`（鎏金社论版式）。用户未指定模板时一律用 template1。
-- 若指令中明确指定模板（如“用 template2”），通过
-  `--template template1|template2|template3|template4|template5` 指定。
+模板选择规则（套件命名，详见 SKILL.md 与 templates/视频背景配色指南.md）：
+- 命名 = `template_{套件}_{件}`：套件 01–05 = 金 / 蓝 / 翡翠 / 绯红 / 极简；件 01–04 = view / data / compare / notice。
+- 默认 = `template_01_01`（套件01 鎏金 · 观点叙述 view）。用户未指定时一律用默认。
+- 若指令明确指定模板（如"用 template_02_03" = 蓝色套件 · 方案对比），通过
+  `--template template_01_01|template_02_03|...` 指定。
 
 用法:
   python build_poster.py --name <文件名> --content <POSTER配置.json> [--bg <背景图>] [--template ...] [--out-dir <目录>]
@@ -32,7 +33,7 @@ import sys
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 TEMPLATES_DIR = os.path.join(SCRIPT_DIR, "templates")
-DEFAULT_TEMPLATE = "template1"
+DEFAULT_TEMPLATE = "template_01_01"
 DEFAULT_OUT_DIR = os.path.join(SCRIPT_DIR, "output")
 
 _MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
@@ -41,7 +42,7 @@ _MIME = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
 
 def list_templates():
     return sorted(f for f in os.listdir(TEMPLATES_DIR)
-                  if re.match(r"template\d+\.html$", f))
+                  if re.match(r"template_\d+_\d+\.html$", f))
 
 
 def resolve_template(name):
@@ -110,7 +111,7 @@ def main():
     ap.add_argument("--content", required=True, help="POSTER 配置 JSON 文件路径")
     ap.add_argument("--bg", help="背景图路径（可选，内嵌为 dataURL）")
     ap.add_argument("--template", default=DEFAULT_TEMPLATE,
-                   help="模板名，默认 %s（可选 template1/template2/template3/template4/template5）" % DEFAULT_TEMPLATE)
+                   help="模板名(套件_件)，默认 %s（如 template_01_01 / template_02_03 / template_05_04）" % DEFAULT_TEMPLATE)
     ap.add_argument("--out-dir", default=DEFAULT_OUT_DIR,
                    help="输出目录，默认 tool/output")
     args = ap.parse_args()

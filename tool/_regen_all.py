@@ -43,15 +43,17 @@ def extract_poster(html):
 
 
 def detect_template(html):
-    if "tpl-mecha" in html:
-        return os.path.join(ASSETS, "templates", "template2.html")
-    if "tpl-coast" in html:
-        return os.path.join(ASSETS, "templates", "template3.html")
-    if "tpl-green" in html:
-        return os.path.join(ASSETS, "templates", "template4.html")
-    if "tpl-neon" in html:
-        return os.path.join(ASSETS, "templates", "template5.html")
-    return os.path.join(ASSETS, "templates", "template1.html")
+    # 新套件命名：template_{套件}_{件}；套件=皮肤(01金/02蓝/03翡翠/04绯红/05极简)
+    # 旧产物按皮肤类名归到对应套件的 view 件(01)。
+    if "tpl-blue" in html:
+        return os.path.join(ASSETS, "templates", "template_02_01.html")
+    if "tpl-emerald" in html:
+        return os.path.join(ASSETS, "templates", "template_03_01.html")
+    if "tpl-crimson" in html:
+        return os.path.join(ASSETS, "templates", "template_04_01.html")
+    if "tpl-minimal" in html:
+        return os.path.join(ASSETS, "templates", "template_05_01.html")
+    return os.path.join(ASSETS, "templates", "template_01_01.html")
 
 
 def main():

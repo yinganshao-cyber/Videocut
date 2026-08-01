@@ -181,6 +181,7 @@
 
   /* ---------- 背景音乐状态 ---------- */
   var audioEl = null;
+  var audioSrc = null;        // 记忆当前背景音乐来源（URL 字符串），供生成技能「烘焙默认值」后被外壳读取
   var audioStartTimer = null;
   var audioRaf = null;
   var audioFout = 1;
@@ -237,7 +238,7 @@
   // 背景音乐：本地选，startTime 为「海报播放后延迟多少秒开始」；首尾各 1s 渐变(渐强/渐弱)。
   // file 为 null → 渐弱停止；否则替换旧曲并立即淡入。
   P.setAudio = function (src, startTime, fadeIn, fadeOut) {
-    if (!src) { stopAudio(false); return; }
+    if (!src) { stopAudio(false); audioSrc = null; return; }
     stopAudio(true);
     var a = document.createElement('audio');
     a.src = (typeof src === 'string') ? src : URL.createObjectURL(src);
@@ -246,6 +247,7 @@
     a.volume = 0;
     document.body.appendChild(a);
     audioEl = a;
+    audioSrc = (typeof src === 'string') ? src : null;
     audioFout = (fadeOut != null ? fadeOut : 1);
     var fin = (fadeIn != null ? fadeIn : 1);
     var st = Math.max(0, startTime || 0);
@@ -259,7 +261,7 @@
 
   /* ---------- 实时调节（CSS 变量作用在 iframe 自身 documentElement） ---------- */
   var _fontScale = 1;   // 字体缩放系数（1 = 原始）
-  var _bgZoom = 1;      // 背景缩放系数（1 = 原始）
+  var _bgZoom = 1.06;   // 背景缩放系数（1 = 原始；1.06 = 默认 +6%）
 
   function applyFontScale() {
     document.documentElement.style.setProperty('--font-scale', _fontScale);
@@ -303,6 +305,10 @@
     return { color: color, alpha: Math.round(alpha * 100), blur: Math.round(blur) };
   };
   P.getBgImage = function () { return POSTER.bgImage || ''; };
+  /* 暴露当前背景视频/音乐来源，供外壳「无 DB 保存值时」回退读取海报自身烘焙的默认值
+     （生成技能会在海报末尾调用 setVideoFiles/setAudio 写入这些默认值）。 */
+  P.getVideos = function () { return videoFiles.slice(); };
+  P.getAudio = function () { return audioSrc; };
 
   /* 包装 render：每次重新渲染后把当前字体/背景缩放重新套用
      （render 会重建 .pz-content 元素，其内联 transform 会丢失，故需补回） */
@@ -538,7 +544,7 @@
     var W = POSTER.width, H = POSTER.height;
     var c = document.createElement('canvas'); c.width = W; c.height = H;
     var ctx = c.getContext('2d');
-    // pz-ovl：默认上深下更深的暗化渐变；浅色模板（如 template5）可在 .tpl-* 上用
+    // pz-ovl：默认上深下更深的暗化渐变；浅色套件（如套件05 minimal：template_05_01）可在 .tpl-* 上用
     //   --grade-stop-0/26/72/100 与 --grade-grain 覆盖为轻量色调，让背景视频清晰透出。
     var cs = getComputedStyle(poster);
     function stop(name, fb) { var v = (cs.getPropertyValue(name) || '').trim(); return v || fb; }

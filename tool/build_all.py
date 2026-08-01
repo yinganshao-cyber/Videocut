@@ -8,8 +8,8 @@ tool/build_all.py — 内容驱动的「一键重生全部海报」。
 
 设计目标（见项目架构）：
 - 内容即数据：所有海报内容集中在 tool/content/，与生成工具同仓、自带、可随 git 走。
-- 模板可扩充：新增模板只需在 tool/templates/ 放 templateN.html，并在内容 JSON 里
-  写 "template":"templateN" 即可；不写则默认 template1。
+- 模板可扩充：新增套件/件只需在 tool/templates/ 放 template_{套件}_{件}.html，并在内容 JSON 里
+  写 "template":"template_01_01" 即可；不写则默认 template_01_01（套件01·鎏金·view）。
 - 工具可升级：生成逻辑只在 build_poster.py 一处，升级工具不影响内容。
 - 可控进化：这条脚本是「内容 -> 产物」的唯一管线，删除任何手写 build_*.py 都安全。
 
@@ -28,7 +28,7 @@ import build_poster as bp  # noqa: E402
 
 CONTENT_DIR = os.path.join(SCRIPT_DIR, "content")
 OUT_DIR = os.path.join(SCRIPT_DIR, "output")
-DEFAULT_TEMPLATE = "template1"
+DEFAULT_TEMPLATE = "template_01_01"
 EXCLUDE = {"poster-titles.json"}  # 工具侧车文件，不是内容
 
 

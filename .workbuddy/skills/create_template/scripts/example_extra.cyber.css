@@ -1,0 +1,42 @@
+/* 赛博霓虹 · 游戏大作风 追加皮肤规则（配合 example_palette.cyber.json） */
+.tpl-cyber{
+  /* 青色霓虹玻璃框 */
+  --panel-color:0,229,255; --panel-alpha:.14; --panel-blur:18px;
+}
+/* 标题：更重 + 字距 + 霓虹辉光 */
+.tpl-cyber .pz-h1{
+  font-weight:900; letter-spacing:2px;
+  text-shadow:0 0 28px rgba(0,229,255,.55), 0 4px 20px rgba(0,0,0,.6);
+}
+/* kicker：科技感字体 + 更宽字距，像游戏 HUD 标识 */
+.tpl-cyber .pz-kicker{
+  font-family:'Chakra Petch','Noto Sans SC',sans-serif;
+  letter-spacing:6px; text-transform:uppercase;
+}
+/* 玻璃框：青色内描边 + 深景深投影，强化 HUD 面板感 */
+.tpl-cyber .pz-glass{
+  box-shadow:0 0 0 1px rgba(0,229,255,.06) inset, 0 18px 40px rgba(0,0,0,.45);
+}
+/* KPI 数字：放大 + 霓虹辉光，像计分板 */
+.tpl-cyber .pz-kpi .card .v{
+  font-size:calc(34px/1.2*var(--font-scale));
+  text-shadow:0 0 16px rgba(0,229,255,.5);
+}
+/* 柱状图填充自带辉光 */
+.tpl-cyber .pz-bar .fill{
+  box-shadow:0 0 14px rgba(0,229,255,.45);
+}
+/* CTA：霓虹外发光 + 内描边 */
+.tpl-cyber .pz-cta{
+  box-shadow:0 0 22px rgba(0,229,255,.25), 0 0 0 1px var(--accent) inset;
+}
+/* 边框四角：强化青色描边 */
+.tpl-cyber.poster, .tpl-cyber .poster{}
+.tpl-cyber .pz-frame{
+  border-color:rgba(0,229,255,.42);
+  box-shadow:0 0 26px rgba(0,229,255,.18) inset;
+}
+/* 脉冲点：品红副霓虹，与青色形成双色对撞 */
+.tpl-cyber .pz-deco-dot{
+  background:#FF2D78; box-shadow:0 0 14px #FF2D78;
+}

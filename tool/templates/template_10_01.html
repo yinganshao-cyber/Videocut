@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>9:16 动态海报</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Noto+Sans+SC:wght@300;400;500;700;900&family=ZCOOL+XiaoWei&family=Chakra+Petch:wght@400;600;700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Cinzel:wght@400;500;600;700;800;900&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400;1,700&display=swap" rel="stylesheet" />
+
+<style>
+  :root{
+    --font-scale:1;
+    --panel-color:8,8,8; --panel-alpha:.46; --panel-blur:9px;
+    --panel:rgba(var(--panel-color), var(--panel-alpha));
+    --bg-zoom:1.06;
+    --grade-stop-0:rgba(10,8,4,.28); --grade-stop-26:rgba(6,5,3,.10);
+    --grade-stop-72:rgba(3,2,1,.52); --grade-stop-100:rgba(0,0,0,.97);
+    --grade-grain:.045;
+    --frame-line:rgba(212,175,55,.62); --frame-glow:rgba(212,175,55,.4); --shine:rgba(212,175,55,.30);
+    --serif:"Noto Serif SC",serif; --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+    --accent:#D4AF37; --accent-ink:#F6E6A8; --up:#D4AF37; --down:#C98A6A; --risk:#C98A6A;
+    --title:#F6F0E2; --title-stroke:0; --title-shadow:0 2px 32px rgba(0,0,0,.72);
+    --panel-border:rgba(212,175,55,.52); --panel-radius:0px;
+    --ink:#EFE8D8; --muted:rgba(224,212,184,.84); --muted-2:rgba(184,172,144,.66);
+    --font-display:'Cinzel','Noto Serif SC',serif;
+    --font-body:'EB Garamond','Noto Serif SC',serif;
+    --font-elegant:'Playfair Display','Noto Serif SC',serif;
+    --font-credit:'Bebas Neue','Noto Sans SC',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;overflow:hidden;background:#040404;font-family:var(--font-body);
+    display:flex;align-items:center;justify-content:center;-webkit-font-smoothing:antialiased;}
+  .poster{position:relative;width:684px;height:1216px;overflow:hidden;
+    background:#0a0a0a center/cover no-repeat;box-shadow:0 26px 80px rgba(0,0,0,.7);}
+  #bgImage{position:absolute;inset:0;z-index:0;background-size:cover;background-position:center;display:none;
+    transform:scale(var(--bg-zoom));transform-origin:center;}
+  #bgVideos{position:absolute;inset:0;z-index:0;display:none;}
+  #bgVideos video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;
+    transition:opacity 1s ease;background:#000;transform:scale(var(--bg-zoom));transform-origin:center;}
+
+  /* 黑金双色：纯黑底 + 顶部与底部金色流光带 + 暗角 */
+  .pz-ovl{position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:
+      radial-gradient(120% 80% at 50% 50%, transparent 40%, rgba(0,0,0,.6) 100%),
+      linear-gradient(180deg,var(--grade-stop-0) 0%,var(--grade-stop-26) 26%,var(--grade-stop-72) 72%,var(--grade-stop-100) 100%);}
+  .pz-ovl::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;
+    background:linear-gradient(90deg,transparent,var(--accent),transparent);
+    background-size:50% 100%;background-repeat:no-repeat;
+    animation:d-beltop 5.5s ease-in-out infinite;box-shadow:0 0 14px var(--frame-glow);}
+  .pz-ovl::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;
+    background:linear-gradient(90deg,transparent,var(--accent),transparent);
+    background-size:50% 100%;background-repeat:no-repeat;
+    animation:d-beltop 5.5s ease-in-out infinite reverse;box-shadow:0 0 14px var(--frame-glow);}
+  .pz-grain{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:var(--grade-grain);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation:d-drift 7s linear infinite;}
+
+  /* 双线金框 + 流光角标（黑金经典对撞） */
+  .pz-frame{position:absolute;inset:22px;z-index:1;pointer-events:none;
+    border:1px solid var(--frame-line);
+    box-shadow:inset 0 0 0 4px rgba(0,0,0,0),inset 0 0 0 5px rgba(212,175,55,.22),0 0 24px var(--frame-glow);
+    animation:d-glow 5s ease-in-out infinite;}
+  .pz-frame::before,.pz-frame::after{content:"";position:absolute;width:22px;height:22px;border:2px solid var(--accent);
+    box-shadow:0 0 12px rgba(212,175,55,.7);}
+  .pz-frame::before{top:-2px;left:-2px;border-right:none;border-bottom:none;}
+  .pz-frame::after{bottom:-2px;right:-2px;border-left:none;border-top:none;}
+
+  /* 金色斜向流光（主扫光掠过整屏） */
+  .pz-shine{position:absolute;top:0;left:0;width:45%;height:100%;z-index:1;pointer-events:none;
+    background:linear-gradient(105deg,transparent 0%,var(--shine) 50%,transparent 100%);
+    opacity:0;mix-blend-mode:screen;animation:d-sheen 8s ease-in-out infinite;}
+
+  /* 菱形旋转流光装饰 */
+  .pz-deco{position:absolute;z-index:1;pointer-events:none;}
+  .pz-deco-dot{top:38px;left:50%;width:11px;height:11px;margin-left:-5.5px;background:var(--accent);
+    transform:rotate(45deg);box-shadow:0 0 16px var(--accent);animation:d-spin 6s linear infinite;}
+
+  .pz-content{position:relative;z-index:2;height:100%;padding:72px 46px 54px;
+    display:flex;flex-direction:column;gap:18px;overflow:hidden;}
+
+  /* 标题：Cinzel 大写居中 + 双线 + 流光下划线 */
+  .pz-head{text-align:center;padding:8px 0 20px;position:relative;}
+  .pz-kicker{font-family:var(--font-credit);font-size:calc(17px/1.2*var(--font-scale));letter-spacing:.46em;
+    text-transform:uppercase;color:var(--accent);font-weight:400;margin:0 0 22px;
+    display:flex;align-items:center;justify-content:center;gap:14px;}
+  .pz-kicker::before,.pz-kicker::after{content:"";width:40px;height:1px;background:linear-gradient(90deg,transparent,var(--accent));}
+  .pz-kicker::after{background:linear-gradient(90deg,var(--accent),transparent);}
+  .pz-h1{font-family:var(--font-display);font-weight:700;font-size:calc(62px/1.2*var(--font-scale));line-height:1.1;
+    letter-spacing:.05em;color:var(--title);text-shadow:var(--title-shadow);margin:0;text-transform:uppercase;}
+  .pz-h1 .row{display:block;}
+  .pz-h1 .sub{display:block;margin-top:18px;font-family:var(--font-elegant);font-style:italic;font-weight:500;
+    font-size:calc(23px/1.2*var(--font-scale));letter-spacing:.12em;text-transform:none;color:var(--accent-ink);}
+  .pz-head::after{content:"";position:absolute;left:50%;bottom:-4px;width:120px;height:2px;margin-left:-60px;
+    background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:200% 100%;
+    animation:d-lineflow 4s linear infinite;}
+
+  /* 玻璃卡：黑半透 + 金描边 + 内部流光扫过 */
+  .pz-glass{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--panel-border);
+    border-radius:var(--panel-radius);
+    backdrop-filter:blur(var(--panel-blur));-webkit-backdrop-filter:blur(var(--panel-blur));
+    box-shadow:0 14px 40px rgba(0,0,0,.55),0 0 0 1px rgba(212,175,55,.06) inset;}
+  .pz-glass::before{content:"";position:absolute;top:0;left:-60%;width:50%;height:100%;
+    background:linear-gradient(105deg,transparent,rgba(212,175,55,.16),transparent);
+    transform:skewX(-18deg);animation:d-cardshine 7s ease-in-out infinite;pointer-events:none;}
+  .pz-seclabel{font-family:var(--font-credit);font-size:calc(15px/1.2*var(--font-scale));letter-spacing:.34em;
+    text-transform:uppercase;color:var(--accent);font-weight:400;margin-bottom:14px;
+    display:flex;align-items:center;gap:12px;}
+  .pz-seclabel::before{content:"";width:26px;height:1px;background:var(--accent);display:inline-block;box-shadow:0 0 6px rgba(212,175,55,.5);}
+
+  /* 观点 */
+  .pz-lead{padding:18px 24px;}
+  .pz-lead-t{font-family:var(--font-body);font-size:calc(20px/1.2*var(--font-scale));line-height:1.78;color:var(--ink);font-weight:400;margin:0;letter-spacing:.02em;}
+  .pz-points{padding:16px 24px;display:flex;flex-direction:column;}
+  .pz-pt{display:flex;gap:16px;align-items:flex-start;padding:12px 0;}
+  .pz-pt+.pz-pt{border-top:1px solid rgba(212,175,55,.18);}
+  .pz-no{flex:none;width:34px;height:34px;border:1px solid var(--accent);transform:rotate(45deg);
+    display:grid;place-items:center;font-family:var(--font-elegant);font-style:italic;font-weight:500;
+    font-size:calc(16px/1.2*var(--font-scale));color:var(--accent-ink);background:rgba(212,175,55,.06);}
+  .pz-no>span{transform:rotate(-45deg);display:block;}
+  .pz-pt p{font-family:var(--font-body);font-size:calc(20px/1.2*var(--font-scale));line-height:1.62;color:var(--ink);margin:0;letter-spacing:.02em;}
+  .pz-quote{padding:22px 28px;text-align:center;border-top:1px solid rgba(212,175,55,.34);border-bottom:1px solid rgba(212,175,55,.34);position:relative;}
+  .pz-quote p{font-family:var(--font-elegant);font-style:italic;font-weight:500;font-size:calc(27px/1.2*var(--font-scale));
+    line-height:1.5;color:var(--title);letter-spacing:.02em;margin:0;}
+  .pz-quote p::before{content:"\201C";color:var(--accent);font-size:1.3em;margin-right:.06em;}
+  .pz-quote p::after{content:"\201D";color:var(--accent);font-size:1.3em;margin-left:.06em;}
+  .pz-risk{padding:14px 18px;text-align:center;}
+  .pz-t{font-family:var(--font-credit);font-size:calc(13px/1.2*var(--font-scale));letter-spacing:.3em;text-transform:uppercase;color:var(--accent);font-weight:400;margin-bottom:6px;}
+  .pz-risk p{font-family:var(--font-body);font-style:italic;font-size:calc(15px/1.2*var(--font-scale));line-height:1.6;color:var(--muted);margin:0;}
+
+  /* 数据 */
+  .pz-kpi{padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .pz-kpi .card{position:relative;overflow:hidden;background:rgba(212,175,55,.06);border:1px solid rgba(212,175,55,.32);
+    border-radius:0;padding:16px 10px;text-align:center;}
+  .pz-kpi .card .k{font-family:var(--font-credit);font-size:calc(13px/1.2*var(--font-scale));letter-spacing:.22em;text-transform:uppercase;color:var(--muted-2);}
+  .pz-kpi .card .v{font-family:var(--font-display);font-weight:700;font-size:calc(36px/1.2*var(--font-scale));color:var(--title);margin-top:8px;letter-spacing:.02em;}
+  .pz-kpi .card.warn{background:rgba(201,138,106,.1);border-color:rgba(201,138,106,.42);}
+  .pz-kpi .card.warn .v{color:var(--down);}
+  .pz-bars{padding:14px 22px;display:flex;flex-direction:column;gap:14px;}
+  .pz-bar{display:grid;grid-template-columns:120px 1fr auto;align-items:center;gap:14px;}
+  .pz-bar .lab{font-family:var(--font-body);font-style:italic;font-size:calc(16px/1.2*var(--font-scale));color:var(--muted);white-space:nowrap;}
+  .pz-bar .track{position:relative;height:7px;background:rgba(212,175,55,.14);overflow:hidden;}
+  .pz-bar .fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-ink));background-size:200% 100%;
+    box-shadow:0 0 10px rgba(212,175,55,.5);animation:d-fillflow 3.2s linear infinite;}
+  .pz-bar .val{font-family:var(--font-display);font-weight:600;font-size:calc(19px/1.2*var(--font-scale));color:var(--title);min-width:42px;text-align:right;}
+  .pz-bar.down .fill{background:linear-gradient(90deg,var(--down),#e0b89f);}
+  .pz-insight{padding:16px 22px;}
+  .pz-insight p{font-family:var(--font-body);font-size:calc(18px/1.2*var(--font-scale));line-height:1.7;color:var(--muted);font-style:italic;margin:0;}
+  .pz-insight p::before{content:"\2014";color:var(--accent);margin-right:8px;font-style:normal;}
+
+  /* 对比 */
+  .pz-cmp3 .chead{display:grid;grid-template-columns:92px 1fr 1fr 1fr;gap:10px;align-items:center;
+    padding:0 0 12px;border-bottom:1px solid rgba(212,175,55,.34);margin-bottom:6px;}
+  .pz-cmp3 .chead .ch{text-align:center;font-family:var(--font-display);font-weight:600;
+    font-size:calc(16px/1.2*var(--font-scale));color:var(--title);letter-spacing:.04em;}
+  .pz-cmp3 .chead .ch.dim{color:var(--muted-2);font-family:var(--font-credit);letter-spacing:.2em;font-size:calc(13px/1.2*var(--font-scale));text-transform:uppercase;}
+  .pz-cmp3 .crow{display:grid;grid-template-columns:92px 1fr 1fr 1fr;gap:10px;align-items:center;padding:10px 0;}
+  .pz-cmp3 .crow+.crow{border-top:1px solid rgba(212,175,55,.14);}
+  .pz-cmp3 .cdim{font-family:var(--font-body);font-style:italic;font-size:calc(14px/1.2*var(--font-scale));color:var(--muted-2);}
+  .pz-cmp3 .cell{text-align:center;font-family:var(--font-body);font-size:calc(17px/1.2*var(--font-scale));color:var(--ink);
+    padding:8px 6px;background:rgba(212,175,55,.05);}
+  .pz-cmp3 .cell.best{background:linear-gradient(135deg,var(--accent),var(--accent-ink));color:#1a140a;font-weight:700;
+    box-shadow:0 0 16px rgba(212,175,55,.45);}
+
+  /* 通知 */
+  .pz-notice{padding:18px 24px;text-align:center;}
+  .pz-notice p{font-family:var(--font-body);font-size:calc(19px/1.2*var(--font-scale));line-height:1.78;color:var(--ink);font-weight:400;margin:0;letter-spacing:.02em;}
+  .pz-cta{padding:16px;text-align:center;border:1px solid var(--accent);
+    box-shadow:0 0 20px rgba(212,175,55,.3),0 0 0 1px var(--accent) inset;}
+  .pz-cta-t{font-family:var(--font-credit);font-size:calc(17px/1.2*var(--font-scale));letter-spacing:.26em;text-transform:uppercase;color:var(--accent-ink);}
+  .c-seal{width:56px;height:56px;margin:0 auto 14px;border:1.5px solid var(--accent);transform:rotate(45deg);
+    display:grid;place-items:center;color:var(--accent);font-size:24px;
+    box-shadow:0 0 16px rgba(212,175,55,.45),0 0 0 5px rgba(212,175,55,.07);}
+  .c-seal>span{transform:rotate(-45deg);display:block;}
+
+  .pz-num{color:var(--accent);font-weight:600;font-family:var(--font-display);font-style:normal;}
+
+  /* 入场 + 流光周期动效 */
+  @keyframes d-fade{from{opacity:0;transform:translateY(24px);}to{opacity:1;transform:none;}}
+  .pz-content > *{animation:d-fade .9s cubic-bezier(.2,.7,.2,1) both;}
+  .pz-content > *:nth-child(1){animation-delay:.06s;}
+  .pz-content > *:nth-child(2){animation-delay:.18s;}
+  .pz-content > *:nth-child(3){animation-delay:.30s;}
+  .pz-content > *:nth-child(4){animation-delay:.42s;}
+  .pz-content > *:nth-child(5){animation-delay:.54s;}
+  .pz-content > *:nth-child(n+6){animation-delay:.66s;}
+  @keyframes d-glow{0%,100%{box-shadow:inset 0 0 0 4px rgba(0,0,0,0),inset 0 0 0 5px rgba(212,175,55,.18),0 0 18px var(--frame-glow);}50%{box-shadow:inset 0 0 0 4px rgba(0,0,0,0),inset 0 0 0 5px rgba(212,175,55,.34),0 0 30px var(--frame-glow);}}
+  @keyframes d-sheen{0%{transform:translateX(-120%) skewX(-14deg);opacity:0;}20%{opacity:.45;}60%{opacity:.45;}100%{transform:translateX(220%) skewX(-14deg);opacity:0;}}
+  @keyframes d-cardshine{0%{left:-60%;}55%{left:120%;}100%{left:120%;}}
+  @keyframes d-lineflow{0%{background-position:200% 0;}100%{background-position:-200% 0;}}
+  @keyframes d-fillflow{0%{background-position:0 0;}100%{background-position:200% 0;}}
+  @keyframes d-beltop{0%{background-position:-60% 0;}50%{background-position:160% 0;}100%{background-position:-60% 0;}}
+  @keyframes d-spin{0%{transform:rotate(45deg);box-shadow:0 0 12px var(--accent);}50%{transform:rotate(225deg);box-shadow:0 0 22px var(--accent);}100%{transform:rotate(405deg);box-shadow:0 0 12px var(--accent);}}
+  @keyframes d-drift{0%{background-position:0 0;}100%{background-position:0 160px;}}
+  .pz-nomotion .pz-content > *{animation:none !important;}
+  .pz-nomotion *{animation-play-state:paused !important;}.tpl-noir{
+  --accent:#D4AF37; --accent-ink:#F6E6A8; --up:#D4AF37; --down:#C98A6A; --risk:#C98A6A;
+  --title:#F6F0E2; --title-stroke:0; --title-shadow:0 2px 32px rgba(0,0,0,.72);
+  --panel-border:rgba(212,175,55,.52); --panel-radius:0px;
+  --ink:#EFE8D8; --muted:rgba(224,212,184,.84); --muted-2:rgba(184,172,144,.66);
+  --font-display:'Cinzel','Noto Serif SC',serif; --font-body:'EB Garamond','Noto Serif SC',serif;
+  --grade-stop-0:rgba(10,8,4,.28); --grade-stop-26:rgba(6,5,3,.10); --grade-stop-72:rgba(3,2,1,.52); --grade-stop-100:rgba(0,0,0,.97); --grade-grain:.045;
+  --frame-line:rgba(212,175,55,.62); --frame-glow:rgba(212,175,55,.4); --shine:rgba(212,175,55,.30);
+}
+.tpl-noir .pz-head{position:relative;}
+.tpl-noir .pz-head::after{content:"";position:absolute;left:4px;bottom:-6px;width:64px;height:2px;background:linear-gradient(90deg,var(--accent),transparent);}
+</style>
+</head>
+<body>
+<div class="poster" id="poster">
+  <div id="bgImage"></div>
+  <div id="bgVideos"></div>
+  <div class="pz-ovl"></div>
+  <div class="pz-grain"></div>
+  <div class="pz-frame"></div>
+  <div class="pz-shine"></div>
+  <div class="pz-deco pz-deco-dot"></div>
+</div>
+<script src="/app/html-to-image.js?v=2"></script>
+<script>
+
+var poster = document.getElementById('poster');
+var bgImageEl = document.getElementById('bgImage');
+var bgVideosEl = document.getElementById('bgVideos');
+var esc = function (s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+
+function highlightNumbers(root) {
+  if (!root) return;
+  var re = /「([^」]+)」/g;
+  var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+  var list = [];
+  while (walker.nextNode()) list.push(walker.currentNode);
+  list.forEach(function (node) {
+    var txt = node.nodeValue;
+    if (!re.test(txt)) return;
+    re.lastIndex = 0;
+    var frag = document.createDocumentFragment();
+    var last = 0, m;
+    while ((m = re.exec(txt))) {
+      if (m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
+      var span = document.createElement('span');
+      span.className = 'pz-num';
+      span.textContent = m[1];
+      frag.appendChild(span);
+      last = m.index + m[0].length;
+    }
+    if (last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
+    node.parentNode.replaceChild(frag, node);
+  });
+}
+function applyCustomCss(f) {
+  if (!f.customCss) return;
+  var sid = 'poster-custom-css', sel = document.getElementById(sid);
+  if (!sel) { sel = document.createElement('style'); sel.id = sid; sel.type = 'text/css'; document.head.appendChild(sel); }
+  sel.textContent = f.customCss;
+}
+function headerHTML(f) {
+  return '<header class="pz-head">' +
+    '<div class="pz-kicker">' + esc(f.kicker || '') + '</div>' +
+    '<h1 class="pz-h1"><span class="row">' + esc(f.title1 || '') + '</span>' +
+    '<span class="row">' + esc(f.title2 || '') + '</span>' +
+    '<span class="sub">' + esc(f.subtitle || '') + '</span></h1>' +
+  '</header>';
+}
+function riskHTML(f) {
+  return '<footer class="pz-glass pz-risk"><div class="pz-t">风险提示</div><p>' + esc(f.risk || '') + '</p></footer>';
+}
+function mountContent(c) {
+  var old = poster.querySelector('.pz-content');
+  if (old) poster.removeChild(old);
+  poster.appendChild(c);
+}
+var tpl = 'noir';
+const POSTER = {
+  "width": 684,
+  "height": 1216,
+  "accent": "",
+  "bgImage": "",
+  "kicker": "场外衍生品 · 实操指南",
+  "title1": "个股场外",
+  "title2": "期权怎么做",
+  "subtitle": "一张图读懂参与路径",
+  "lead": "个股场外期权不是「买股票」的替代品，而是一套「用有限权利金，换取方向判断收益」的工具。做对它，先厘清四个动作：开户、选标的、定策略、控风险。",
+  "points": [
+    "开户准入：机构或合格投资者，通过券商柜台签约",
+    "选标的：盯住高流动性个股，避免冷门合约难平仓",
+    "定策略：看涨买 Call，看跌买 Put，方向错了只亏权利金",
+    "控风险：单笔权利金不超过本金「5%」，绝不追保"
+  ],
+  "quote": "做对的前提，是先把「最多亏多少」钉死。",
+  "risk": "个股场外期权仅面向合格投资者，杠杆放大盈亏，请充分认知风险。"
+  };
+function render() {
+  var f = POSTER;
+  poster.style.width = (f.width || 684) + 'px';
+  poster.style.height = (f.height || 1216) + 'px';
+  poster.className = 'poster tpl-' + tpl;
+  applyCustomCss(f);
+  var content = document.createElement('div');
+  content.className = 'pz-content tpl-' + tpl;
+  if (f.accent) { content.style.setProperty('--accent', f.accent); content.style.setProperty('--accent-ink', f.accent); }
+  if (f.customHtml) { content.innerHTML = f.customHtml; highlightNumbers(content); mountContent(content); return; }
+  var pts = (f.points || []).map(function (t, i) {
+    return '<div class="pz-pt"><div class="pz-no"><span>' + (i + 1) + '</span></div><p>' + esc(t) + '</p></div>';
+  }).join('');
+  content.innerHTML =
+    headerHTML(f) +
+    '<section class="pz-glass pz-lead"><div class="pz-seclabel">核心逻辑</div><p class="pz-lead-t">' + esc(f.lead || '') + '</p></section>' +
+    '<section class="pz-glass pz-points"><div class="pz-seclabel">四步落地</div>' + pts + '</section>' +
+    '<section class="pz-glass pz-quote"><p>' + esc(f.quote || '') + '</p></section>' +
+    riskHTML(f);
+  highlightNumbers(content);
+  mountContent(content);
+}
+function fitPoster() {
+  var s = Math.min(window.innerWidth / (POSTER.width || 684), window.innerHeight / (POSTER.height || 1216));
+  poster.style.transformOrigin = 'center center';
+  poster.style.transform = 'scale(' + s + ')';
+}
+window.addEventListener('resize', fitPoster);
+window.__poster = {
+  el: poster, bgImageEl: bgImageEl, bgVideosEl: bgVideosEl,
+  getConfig: function () { return POSTER; },
+  setConfig: function (p) { Object.assign(POSTER, p); },
+  render: render
+};
+fitPoster();
+render();</script>
+<script src="/app/html-to-image.js?v=2"></script>
+<script src="/app/poster-bridge.js?v=2"></script>
+</body>
+</html>
