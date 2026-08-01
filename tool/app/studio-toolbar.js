@@ -254,7 +254,7 @@
       .then(function (url) {
         if (kind === 'audio') {
           if (currentAudioSource) currentAudioSource.url = url;
-          elAudioInfo.textContent = '1个音乐';
+          elAudioInfo.textContent = (currentAudioSource && currentAudioSource.file || '').replace(/.*[\\/]/, '');
         } else {
           var s = currentVideoSources[idx];
           if (s) s.url = url;
@@ -471,7 +471,7 @@
     }
   });
   elAudio = new MediaDropdown($('tb-audio'), {
-    folder: 'music', multiple: false, labelOne: '1个音乐',
+    folder: 'music', multiple: false, labelOne: '',
     onChange: function (absList) {
       var b = bridge(); if (!b) return;
       var abs = absList[0] || '';
@@ -481,7 +481,7 @@
         setStatus('已清空背景音乐');
       } else {
         if (b.setAudio) b.setAudio(pathRef(abs), 0, 1, 1);
-        elAudioInfo.textContent = '1个音乐';
+        elAudioInfo.textContent = abs.replace(/.*[\\/]/, '');
         setStatus('已选音频');
       }
       markDirty();
@@ -569,14 +569,14 @@
     if (s.audio) {
       currentAudioSource = { file: null, url: s.audio };
       if (b.setAudio) b.setAudio(s.audio, 0, 1, 1);
-      elAudioInfo.textContent = '1个音乐';
+      elAudioInfo.textContent = (decodeFileUrl(s.audio) || '').replace(/.*[\\/]/, '');
       elAudio.setSelected([decodeFileUrl(s.audio)]);
     } else {
       var bakedA = (b.getAudio && b.getAudio()) || '';
       if (bakedA) {
         currentAudioSource = { file: null, url: bakedA };
         if (b.setAudio) b.setAudio(bakedA, 0, 1, 1);
-        elAudioInfo.textContent = '1个音乐';
+        elAudioInfo.textContent = (bakedA || '').replace(/.*[\\/]/, '');
         elAudio.setSelected([decodeFileUrl(bakedA)]);
       } else {
         currentAudioSource = null;
