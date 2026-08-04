@@ -461,6 +461,10 @@
   //   mask    —— 玻璃框形状白色遮罩（透明背景），供 ffmpeg alphamerge 定位模糊区域。
   function renderOverlay(targetW) {
     var ratio = targetW / POSTER.width;
+    // 冻结入场动画：pz-rise 会把子元素先 translateY(16px) 再归位，若此刻读取真实玻璃框
+    // 的 getBoundingClientRect 会得到「位移中」的坐标，而克隆层(html-to-image)已禁用动画取
+    // 最终坐标，二者错位 → 导出 MP4 里毛玻璃区域相对玻璃框偏移。先冻结真实海报再量坐标。
+    poster.classList.add('pz-nomotion');
     // host 负责把 stage 藏到屏幕外；stage 自身必须 position:relative，否则 html-to-image
     // 会把 fixed 定位的偏移一起烤进画面，导致内容跑到画布外。
     var host = document.createElement('div');
@@ -486,23 +490,30 @@
       n.style.display = 'inline-block';
       n.style.verticalAlign = 'middle';
     });
+    // 必须先把克隆挂到离屏 DOM，再收集玻璃框/量坐标。
+    // 关键坑：脱离文档的克隆节点 getComputedStyle 取不到 backdrop-filter（返回 none/initial），
+    // 会导致 collectGlass 收集为空 → 遮罩一个像素都不画 → 导出视频里玻璃框完全不模糊。
+    // 挂上后克隆处于 684×1216 设计尺寸的 stage 中，量到的坐标即设计坐标，与叠加层同源对齐。
+    stage.appendChild(clone);
+    host.appendChild(stage); document.body.appendChild(host);
+    var forceLayout = clone.offsetHeight;   // 强制一次 layout，确保克隆节点尺寸已稳定
     // 玻璃框：去掉 backdrop-filter（html-to-image 无法真正模糊），改为半透明深色着色，
     // 这样叠在视频上框内视频透出且文字可读；真正的模糊由 ffmpeg 视频链实时完成。
     var panelColor = (getComputedStyle(document.documentElement).getPropertyValue('--panel-color').trim() || '0,0,0');
     var panelAlpha = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-alpha'));
     if (isNaN(panelAlpha)) panelAlpha = 0.54;
-    collectGlass(clone).forEach(function (tgt) {
+    // 收集玻璃框元素（克隆已挂 DOM，getComputedStyle 正常）。兜底：若克隆仍收集不到，退回真实海报。
+    var glassPanels = collectGlass(clone);
+    if (!glassPanels.length) glassPanels = collectGlass(poster);
+    glassPanels.forEach(function (tgt) {
       tgt.style.backdropFilter = 'none';
       tgt.style.webkitBackdropFilter = 'none';
       tgt.style.backgroundImage = 'none';
       tgt.style.backgroundColor = 'rgba(' + panelColor + ',' + panelAlpha + ')';
     });
-    stage.appendChild(clone);
-    host.appendChild(stage); document.body.appendChild(host);
-    // 强制一次 layout，确保克隆节点尺寸已稳定
-    var forceLayout = clone.offsetHeight;
-    // 玻璃框遮罩（白色形状，透明背景）——用真实玻璃框在页面上的位置换算到设计坐标
-    var mask = buildGlassMask(collectGlass(poster));
+    // 玻璃框遮罩（白色形状，透明背景）——与叠加层同源(同一克隆，已挂 DOM)，以克隆包围盒归一化
+    // 到设计坐标，保证毛玻璃区域与玻璃框像素级对齐（对全局缩放免疫）。
+    var mask = buildGlassMask(glassPanels, clone);
     // 等待字体就绪后再渲染，避免 web font 未加载完成导致 html-to-image 使用 fallback 字体、
     // 从而与页面上已加载的字体产生排版差异。
     var fontReady = (typeof document !== 'undefined' && document.fonts && document.fonts.ready)
@@ -512,24 +523,30 @@
       return htmlToImage.toPng(stage, { width: POSTER.width, height: POSTER.height, pixelRatio: ratio, backgroundColor: 'rgba(0,0,0,0)' });
     }).then(function (overlayDataURL) {
       return { overlay: overlayDataURL, mask: mask };
-    }).finally(function () { document.body.removeChild(host); });
+    }).finally(function () { document.body.removeChild(host); poster.classList.remove('pz-nomotion'); });
   }
   P.renderOverlay = renderOverlay;
 
   /* ---------- 玻璃框白色遮罩（供 ffmpeg alphamerge 定位模糊区域） ---------- */
-  // 在设计坐标(684×1216)上，把每个玻璃框画成白色圆角矩形（其余透明）。
-  function buildGlassMask(realPanels) {
+  // 关键：遮罩必须来自「渲染叠加层所用的同一个克隆」，并以克隆自身包围盒归一化到设计尺寸，
+  // 从而与叠加层(overlay)在像素级完全对齐 —— 无论真实海报在预览里被如何缩放/裁剪/动画，
+  // 都不会再出现「毛玻璃区域偏移出玻璃框」。
+  //   panels : 克隆里带 backdrop-filter 的玻璃框元素（renderOverlay 收集一次后复用）
+  //   refEl  : 参考元素（即该克隆），用它的包围盒把屏幕坐标还原成设计坐标(684×1216)。
+  function buildGlassMask(panels, refEl) {
     var W = POSTER.width, H = POSTER.height;
-    var pr = poster.getBoundingClientRect();
-    var kx = W / (pr.width || W), ky = H / (pr.height || H);
+    var rr = (refEl || poster).getBoundingClientRect();
+    // 克隆的 CSS 设计尺寸本就是 POSTER.width × POSTER.height；若整篇文档被全局 transform 缩放，
+    // 这里用 rr.width/height 归一化即可消去缩放因子，得到纯设计坐标。
+    var sx = W / (rr.width || W), sy = H / (rr.height || H);
     var c = document.createElement('canvas'); c.width = W; c.height = H;
     var ctx = c.getContext('2d');
     ctx.fillStyle = '#ffffff';
-    (realPanels || []).forEach(function (el) {
+    (panels || []).forEach(function (el) {
       var r = el.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      var x = (r.left - pr.left) * kx, y = (r.top - pr.top) * ky;
-      var w = r.width * kx, h = r.height * ky;
+      var x = (r.left - rr.left) * sx, y = (r.top - rr.top) * sy;
+      var w = r.width * sx, h = r.height * sy;
       var br = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0;
       if (ctx.roundRect) { try { ctx.beginPath(); ctx.roundRect(x, y, w, h, br); ctx.fill(); return; } catch (_) {} }
       ctx.fillRect(x, y, w, h);
@@ -758,7 +775,11 @@
       }).then(function (durations) {
         var useGrade = true;       // 调色层（电影感）
         var useGlass = true;       // 动态模糊玻璃框（跟随背景视频）
-        var blurSigma = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-blur')) || 8;
+        var panelBlur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--panel-blur')) || 8;
+        // --panel-blur 是「设计像素」(684 宽画布下的模糊半径)。导出按 W(如1080) 渲，需按比例放大，
+        // 否则毛玻璃比预览弱。导出/设计 宽比 = W / POSTER.width。
+        var blurRatio = (W && POSTER.width) ? (W / POSTER.width) : 1;
+        var blurSigma = panelBlur * (isFinite(blurRatio) && blurRatio > 0 ? blurRatio : 1);
         // 背景缩放：读取预览里生效的 --bg-zoom（与 setBgZoom 写入的值一致），让合成 MP4
         // 的背景放大倍数与预览/保存值保持一致（0% -> 1.0，+10% -> 1.1）。
         var bgZoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bg-zoom')) || 1;
@@ -796,15 +817,19 @@
           return callCore('READ_FILE', { path: 'out.mp4' });
         });
       }).then(function (data) {
-        if (opts && opts.returnBytes) return data;   // 批量合成：仅返回字节，由调用方拼接/下载
+        // 清理 worker 内的临时文件（批量逐张合成时，returnBytes 分支也必须清理，否则文件累积导致串味/失败）
+        function cleanupTemp() {
+          for (var i = 0; i < N; i++) { try { callCore('DELETE_FILE', { path: 'v' + i + '.mp4' }); } catch (_) {} }
+          try { callCore('DELETE_FILE', { path: 'overlay.png' }); callCore('DELETE_FILE', { path: 'grade.png' }); callCore('DELETE_FILE', { path: 'glassmask.png' }); callCore('DELETE_FILE', { path: 'out.mp4' }); } catch (_) {}
+          if (audioOpts && audioOpts.file) { try { callCore('DELETE_FILE', { path: 'bgm' }); } catch (_) {} }
+        }
+        if (opts && opts.returnBytes) { cleanupTemp(); return data; }   // 批量：仅返回字节，由调用方逐张下载
         var blob = new Blob([data], { type: 'video/mp4' });
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
         a.href = url; a.download = 'poster_' + W + 'p_' + tsName() + '.mp4';
         document.body.appendChild(a); a.click(); a.remove();
-        for (var i = 0; i < N; i++) { try { callCore('DELETE_FILE', { path: 'v' + i + '.mp4' }); } catch (_) {} }
-        try { callCore('DELETE_FILE', { path: 'overlay.png' }); callCore('DELETE_FILE', { path: 'grade.png' }); callCore('DELETE_FILE', { path: 'glassmask.png' }); callCore('DELETE_FILE', { path: 'out.mp4' }); } catch (_) {}
-        if (audioOpts && audioOpts.file) { try { callCore('DELETE_FILE', { path: 'bgm' }); } catch (_) {} }
+        cleanupTemp();
         URL.revokeObjectURL(url);
       });
     });

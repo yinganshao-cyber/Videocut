@@ -77,6 +77,7 @@
     color:var(--text); background:var(--bg-2); border:1px solid var(--accent-line);
     border-radius:7px; padding:4px 7px; outline:none;
     box-shadow:0 0 0 3px var(--accent-soft);
+    -webkit-user-select:text; user-select:text;   /* 改名输入框仍需可编辑/选中文字 */
   }
 
   /* ===== Brand ===== */
@@ -201,6 +202,7 @@
     background:linear-gradient(180deg, rgba(255,255,255,.028), rgba(255,255,255,.008));
     border:1px solid var(--line); border-radius:var(--radius);
     padding:16px 17px; transition:transform .2s cubic-bezier(.2,.8,.2,1), border-color .2s, box-shadow .2s;
+    -webkit-user-select:none; user-select:none;   /* 防止 Ctrl/Shift 多选时误触发整页文字框选 */
   }
   /* 液体玻璃内边高光（边缘折射） */
   .card::after{
@@ -211,7 +213,7 @@
   .card.active{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset, 0 0 0 3px var(--accent-soft);}
   /* 多选选中态：左侧 accent 色条 + 左上角 ✓ 角标，区别于「当前预览」(active 全描边) */
   .card.selected{border-color:var(--accent); background:var(--accent-soft); box-shadow:inset 3px 0 0 var(--accent);}
-  .card.selected::before{content:"✓"; position:absolute; top:8px; left:8px; width:18px; height:18px; border-radius:50%; background:var(--accent); color:var(--accent-ink); font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; z-index:2;}
+  .card.selected::before{content:"✓"; position:absolute; right:8px; bottom:8px; width:18px; height:18px; border-radius:50%; background:var(--accent); color:var(--accent-ink); font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; z-index:2;}
   /* 批量合成栏：历史面板底部，选中≥2 张时出现 */
   #batchBar{display:none; flex:0 0 auto; align-items:center; gap:10px; padding:11px 14px; border-top:1px solid var(--line-soft); background:var(--surface);}
   #batchBar.show{display:flex;}
@@ -521,7 +523,7 @@
       </button>
       <div class="mode-menu" id="modeMenu" role="listbox">
         <button class="mode-item active" data-mode="poster" role="option">海报模式</button>
-        <button class="mode-item" data-mode="broadcast" role="option">播报模式<span class="tag">开发中</span></button>
+        <button class="mode-item" data-mode="broadcast" role="option">播报模式</button>
       </div>
     </div>
 
@@ -679,12 +681,28 @@
           '<a href="/output/' + encodeURIComponent(p.name) + '" target="_blank" rel="noopener">↗ 新窗口打开</a>' +
           '<button type="button" class="c-del" data-name="' + esc(p.name) + '">删除</button>' +
         '</div>';
-      // 多选：Ctrl/⌘ 逐个切换；Shift 范围选择；普通点击打开预览并清空选择
+      // 多选：Ctrl/⌘ 逐个切换；Shift 范围选择；普通点击打开预览并把本卡片设为范围锚点
       card.addEventListener("click", function(e){
         if(e.target.closest("a") || e.target.closest(".c-del")) return;
         if (e.ctrlKey || e.metaKey) { toggleSelect(p.name, idx); }
         else if (e.shiftKey) { selectRange(idx); }
-        else { clearSelection(); openPoster(p.name); }
+        else {
+          // 普通点击：打开预览，并保留本卡片作为 Shift 范围选择的锚点
+          // （关键：不能把 lastAnchor 清零，否则 Shift 会从自身起算，永远选不出中间项）
+          clearSelection();
+          selectedNames.push(p.name);
+          lastAnchor = idx;
+          openPoster(p.name);
+          updateSelection();
+        }
+      });
+      // 按住修饰键时，在 mousedown 阶段就阻止浏览器默认的「范围文字/元素选择」，
+      // 否则 Shift+点击会从上一处选择锚点拉出一整块高亮文字，干扰多选逻辑。
+      // 注意：preventDefault 不会阻止后续 click 事件，多选逻辑照常生效。
+      card.addEventListener("mousedown", function(e){
+        if((e.shiftKey || e.ctrlKey || e.metaKey) && !e.target.closest("a") && !e.target.closest(".c-del")){
+          e.preventDefault();
+        }
       });
       var delBtn = card.querySelector(".c-del");
       delBtn.addEventListener("click", function(e){
@@ -785,6 +803,7 @@
       var nm = posters[k] && posters[k].name;
       if (nm && selectedNames.indexOf(nm) < 0) selectedNames.push(nm);
     }
+    lastAnchor = idx;   // 锚点跟随到本次 Shift 点击的卡片，便于连续扩展选择
     updateSelection();
   }
   function clearSelection(){
@@ -817,13 +836,21 @@
       }
     }, 100);
   }
+  function downloadBytes(bytes, filename){
+    var blob = new Blob([bytes], { type: 'video/mp4' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ try { URL.revokeObjectURL(url); } catch(_){} }, 5000);
+  }
   function batchCompose(){
     if (selectedNames.length < 2) return;
     var btn = document.getElementById("batchMp4");
     btn.disabled = true;
     var names = selectedNames.slice();
-    var W = 1080, H = 1920;           // 批量统一 9:16 尺寸，保证各段可拼接
-    var segs = [];
+    var W = 1080, H = 1920;           // 批量统一 9:16 尺寸，保证各段渲染一致
+    var done = 0, skipped = 0, failed = 0;
     var status = function (m) { document.getElementById("bstatus").textContent = m; };
     // 复用单个离屏 iframe，逐张加载合成，避免重复加载 ffmpeg 内核
     var f = document.createElement("iframe");
@@ -832,19 +859,15 @@
     function cleanup(){ try { document.body.removeChild(f); } catch (_) {} }
     function fail(err){ status("合成失败：" + (err && err.message ? err.message : err)); btn.disabled = false; cleanup(); }
     function finish(){
-      var real = segs.filter(Boolean);
-      if (!real.length) { status("无可导出片段（所选海报均缺少背景视频）"); btn.disabled = false; cleanup(); return; }
-      status("拼接 " + real.length + " 个片段…");
-      var v = document.getElementById("viewer");
-      var b = v.contentWindow && v.contentWindow.__poster;
-      if (!b || !b.concatSegments) { status("合成引擎不可用，请刷新页面"); btn.disabled = false; cleanup(); return; }
-      Promise.resolve(b.concatSegments(real, status, "batch_" + names.length + "posters_" + tsName() + ".mp4"))
-        .then(function () { status("批量 MP4 已下载 ✓"); })
-        .catch(function (err) { status("拼接失败：" + (err && err.message ? err.message : err)); })
-        .then(function () { btn.disabled = false; cleanup(); });
+      var msg = "批量完成：已导出 " + done + " 个";
+      if (skipped) msg += " / 跳过(无背景视频) " + skipped + " 个";
+      if (failed) msg += " / 失败 " + failed + " 个";
+      msg += " ✓";
+      status(msg); btn.disabled = false; cleanup();
     }
     function step(i){
       if (i >= names.length) { finish(); return; }
+      var base = names[i].replace(/\.html$/i, '');
       status("合成第 " + (i + 1) + "/" + names.length + " 张：" + names[i]);
       f.onload = function () {
         waitBridge(f, function (b) {
@@ -861,11 +884,15 @@
           if (baked.length) vids = baked.map(function (x) {
             return (typeof x === "string") ? x : (x.url || x.file);
           }).filter(Boolean);
-          if (!vids.length) { status("跳过（无背景视频）：" + names[i]); segs.push(null); step(i + 1); return; }
-          // 批量合成不拼接音频（各段音频流参数可能不一致），纯视频片段
+          if (!vids.length) { status("跳过（无背景视频）：" + names[i]); skipped++; step(i + 1); return; }
+          // 每张单独导出为独立 MP4（不拼接），returnBytes 拿回字节后由本页直接下载
           Promise.resolve(b.composeMP4(vids, W, H, status, null, { returnBytes: true }))
-            .then(function (bytes) { if (bytes) segs.push(bytes); step(i + 1); })
-            .catch(function (err) { status("第 " + (i + 1) + " 张合成失败：" + (err && err.message ? err.message : err)); step(i + 1); });
+            .then(function (bytes) {
+              if (!bytes) { failed++; step(i + 1); return; }
+              downloadBytes(bytes, base + "_" + (i + 1) + ".mp4");   // 独立文件，序号便于排序
+              done++; step(i + 1);
+            })
+            .catch(function (err) { status("第 " + (i + 1) + " 张合成失败：" + (err && err.message ? err.message : err)); failed++; step(i + 1); });
         }, fail);
       };
       f.onerror = function () { fail(new Error("加载失败：" + names[i])); };
@@ -945,6 +972,8 @@
     titleEl.style.cursor = "text";
     titleEl.title = "点击改名";
     titleEl.addEventListener("click", function(e){
+      // 按住 Ctrl/⌘/Shift 时，不进入改名，把点击交还给卡片做多选
+      if(e.shiftKey || e.ctrlKey || e.metaKey) return;
       e.stopPropagation();
       if(titleEl.querySelector("input")) return;   // 已在编辑
       var input = document.createElement("input");
@@ -985,6 +1014,10 @@
   /* ===== 模式切换（海报模式 / 播报模式）=====
    * 当前播报模式与海报模式布局完全一致（左侧工具栏 / 中间预览 / 右侧历史），
    * 仅作占位，后续将分化为「视频播放栏」。切换仅记录模式，不改变现有海报流程。 */
+  /* ===== 模式切换（海报模式 / 播报模式）=====
+   * 本页即「海报模式」：点 poster 仅刷新本页 UI，点 broadcast 直接跳转播报页。
+   * 跳转判断基于「本页身份」(CURRENT)，不再依赖 localStorage 读到的值，
+   * 避免 localStorage.mode 残留导致「点了没反应 / 切不回去」的卡死。 */
   (function(){
     var modeSelect = document.getElementById("modeSelect");
     var modeBtn = document.getElementById("modeBtn");
@@ -993,21 +1026,22 @@
     if(!modeSelect) return;
     var items = modeMenu.querySelectorAll(".mode-item");
     var MODES = { poster:"海报模式", broadcast:"播报模式" };
-    var mode = "poster";
-    try { mode = localStorage.getItem("shanjian.mode") || "poster"; } catch(e){}
+    var CURRENT = "poster";   // 本页就是海报模式
 
-    function renderMode(){
-      modeLabel.textContent = MODES[mode] || mode;
-      items.forEach(function(it){ it.classList.toggle("active", it.dataset.mode === mode); });
-      document.body.dataset.mode = mode;
+    function renderMode(m){
+      modeLabel.textContent = MODES[m] || m;
+      items.forEach(function(it){ it.classList.toggle("active", it.dataset.mode === m); });
+      document.body.dataset.mode = m;
       modeBtn.setAttribute("aria-expanded", "false");
     }
     function setMode(m){
-      if(m === mode) return;
-      mode = m;
-      try { localStorage.setItem("shanjian.mode", mode); } catch(e){}
-      renderMode();
-      if(window.__onModeChange) window.__onModeChange(mode);
+      try { localStorage.setItem("shanjian.mode", m); } catch(e){}
+      if(m === CURRENT){            // 已在本页：仅刷新 UI，不跳转
+        renderMode(CURRENT);
+        if(window.__onModeChange) window.__onModeChange(CURRENT);
+        return;
+      }
+      if(m === "broadcast"){ location.href = "/broadcast-studio.html"; return; }
     }
     modeBtn.addEventListener("click", function(e){
       e.stopPropagation();
@@ -1028,7 +1062,7 @@
         modeBtn.setAttribute("aria-expanded", "false");
       }
     });
-    renderMode();
+    renderMode(CURRENT);   // 本页标签固定为「海报模式」，不读 localStorage
   })();
 
   load();

@@ -46,3 +46,17 @@ tool/broadcast_projects/
 # ---- 其它本地生成/缓存目录 ----
 generated-pages/
 voices/
+
+# ---- 测试 / 临时图片输出目录（不入库）----
+_ptest2/
+_ptest3/
+
+# ---- 模型权重 / 大体积二进制（本地运行产物，不入库）----
+*.bin
+*.onnx
+*.gguf
+*.pt
+*.pth
+*.safetensors
+*.ckpt
+*.model
