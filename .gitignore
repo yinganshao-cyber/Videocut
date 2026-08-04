@@ -39,3 +39,10 @@ videos/
 
 # ---- 临时端口测试目录（含独立 poster.db 副本，不入库）----
 tool/8034/
+
+# ---- 播报工程数据（用户工程/隐私/沙箱逻辑删除索引，不入库）----
+tool/broadcast_projects/
+
+# ---- 其它本地生成/缓存目录 ----
+generated-pages/
+voices/

@@ -4,8 +4,10 @@ import re
 import sys
 import json
 import time
+import uuid
 import sqlite3
 import shutil
+import threading
 import urllib.parse
 
 # 用法: python serve.py [tool_root] [port]
@@ -41,6 +43,31 @@ OUT_DIR = os.path.join(ROOT, "output")
 MEDIA_DIR = os.path.join(ROOT, "media")  # 历史遗留：早期按海报分目录存放（已弃用，仅保留用于清理旧数据）
 GEN_VIDEOS_DIR = os.path.join(os.path.dirname(ROOT), "generated_videos")  # 固定视频库：所有背景视频/音频统一存放，海报仅存引用
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8010
+
+# ===== 播报模式（broadcast）：与海报模式完全隔离 =====
+# 上传媒体落入 <仓库>/generated_videos/broadcast/（复用 /file?p= 预览，localhost-only）；
+# 工程 JSON 落入 tool/broadcast_projects/，与海报库 output/ + poster.db 互不影响。
+BROADCAST_MEDIA_DIR = os.path.join(GEN_VIDEOS_DIR, "broadcast")
+BROADCAST_PROJECT_DIR = os.path.join(ROOT, "broadcast_projects")
+# 逻辑删除索引：沙箱禁止物理删除/重命名工程文件，故用索引记录已删除工程名，列表过滤。
+BROADCAST_DELETED_INDEX = os.path.join(BROADCAST_PROJECT_DIR, ".deleted.json")
+# 播报上传允许的扩展名（与海报 MEDIA_EXTS 一致，但本模块独立维护，避免耦合）
+BROADCAST_EXTS = {"mp4", "webm", "mov", "m4v", "mpg", "mpeg", "avi", "mkv", "3gp",
+                  "mp3", "wav", "m4a", "aac", "ogg", "oga", "flac",
+                  "png", "jpg", "jpeg", "webp", "gif", "bmp"}
+BROADCAST_MAX_BYTES = 600 * 1024 * 1024
+
+# ===== 播报模式：AI 字幕生成（faster-whisper 词级对齐 + 文案套回）=====
+# 方案说明：TTS 生成的音频 + 用户手上的正确文案，两者各取所长——
+#   时间轴取 whisper 的「词级时间戳」（与语音完全对齐，无累积漂移）；
+#   文本取用户原始文案（避免 whisper 同音误识，如「名校云集」→「名校云极」）；
+#   最后按目标字数做均衡切段，得到「时间准 + 文字对 + 长度匀」的 SRT。
+# 转写很吃 CPU，故用后台线程 + 轮询进度；同一时刻只允许跑一个任务。
+SRT_JOBS = {}                        # jobId -> {state,pct,msg,srt,segments,error,ts}
+SRT_JOBS_LOCK = threading.Lock()
+SRT_RUN_LOCK = threading.Lock()      # 串行化转写，防止多任务抢 CPU
+SRT_JOB_TTL = 30 * 60                # 任务结果保留 30 分钟
+SRT_MAX_TEXT = 200_000               # 文案长度上限（字符）
 
 # 允许上传/持久化的媒体类型（白名单校验，避免任意文件落地）
 # 含图片扩展名：背景图经 /file?p=<绝对路径> 按路径引用预览/合成，同样走 localhost-only 媒体校验。
@@ -497,6 +524,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             folder = (qs.get("folder") or [""])[0]
             self._serve_media_folder(folder)
             return
+        # ===== 播报模式（与海报模式完全隔离的命名空间） =====
+        if p == "/api/broadcast/projects":
+            self._broadcast_list_projects()
+            return
+        if p == "/api/broadcast/project":
+            name = (urllib.parse.parse_qs(parsed.query).get("name") or [""])[0]
+            if not name:
+                self._send_json(400, {"ok": False, "error": "缺少 name 参数"})
+                return
+            self._broadcast_get_project(name)
+            return
+        if p == "/api/broadcast/font":
+            self._broadcast_serve_font()
+            return
+        if p == "/api/broadcast/srt/env":
+            self._srt_env()
+            return
+        if p == "/api/broadcast/srt/job":
+            self._srt_job(parsed)
+            return
         super().do_GET()
 
     def do_OPTIONS(self):
@@ -504,106 +551,420 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def _send_json(self, code, obj):
-        self.send_response(code)
+    # ============================================================
+    # 播报模式（broadcast）：与海报模式完全隔离的命名空间
+    # ============================================================
+    def _broadcast_ensure_dirs(self):
+        os.makedirs(BROADCAST_MEDIA_DIR, exist_ok=True)
+        os.makedirs(BROADCAST_PROJECT_DIR, exist_ok=True)
+
+    def _broadcast_safe_name(self, name):
+        """仅允许 broadcast_projects 下的 .json 文件名，防穿越。"""
+        name = os.path.basename(name)
+        if not name.endswith(".json"):
+            name = name + ".json"
+        # 防穿越：禁止目录分隔符与父目录引用；扩展名的点(.)是合法的，不可误伤。
+        if "/" in name or "\\" in name or ".." in name:
+            return None
+        return name
+
+    def _broadcast_list_projects(self):
+        self._broadcast_ensure_dirs()
+        deleted = self._broadcast_load_deleted()
+        items = []
+        try:
+            names = os.listdir(BROADCAST_PROJECT_DIR)
+        except OSError:
+            names = []
+        for fn in names:
+            if not fn.endswith(".json"):
+                continue
+            if fn.startswith("."):
+                continue
+            if fn in deleted:
+                continue
+            fp = os.path.join(BROADCAST_PROJECT_DIR, fn)
+            try:
+                mtime = os.path.getmtime(fp)
+                size = os.path.getsize(fp)
+            except OSError:
+                continue
+            title = fn[:-5]
+            try:
+                with open(fp, encoding="utf-8", errors="ignore") as fh:
+                    head = fh.read(4000)
+                m = re.search(r'"name"\s*:\s*"([^"]*)"', head)
+                if m and m.group(1):
+                    title = m.group(1)
+            except OSError:
+                pass
+            items.append({"name": fn, "title": title, "mtime": mtime, "size": size})
+        items.sort(key=lambda x: x["mtime"], reverse=True)
+        self._send_json(200, {"ok": True, "items": items})
+
+    def _broadcast_get_project(self, name):
+        fn = self._broadcast_safe_name(name)
+        if not fn:
+            self._send_json(400, {"ok": False, "error": "非法工程名"})
+            return
+        fp = os.path.join(BROADCAST_PROJECT_DIR, fn)
+        if not os.path.isfile(fp):
+            self._send_json(404, {"ok": False, "error": "工程不存在"})
+            return
+        try:
+            with open(fp, "rb") as fh:
+                data = fh.read()
+        except OSError as e:
+            self._send_json(500, {"ok": False, "error": str(e)})
+            return
+        self.send_response(200)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+        self.wfile.write(data)
 
-    def _check_poster(self, name):
-        """校验 name 是否为允许操作的 output 下 .html 海报；返回 (ok, target, code, err)。"""
-        if (name in EXCLUDE_NAMES or name.startswith(EXCLUDE_PREFIX)
-                or not name.lower().endswith(".html")
-                or "/" in name or "\\" in name):
-            return (False, None, 403, "不允许修改该文件")
-        target = os.path.abspath(os.path.join(OUT_DIR, name))
-        base = os.path.abspath(OUT_DIR)
-        if not (target == base or target.startswith(base + os.sep)):
-            return (False, None, 403, "不允许修改该文件")
-        if not os.path.isfile(target):
-            return (False, None, 404, "文件不存在")
-        return (True, target, 200, None)
+    def _broadcast_serve_font(self):
+        """导出中文字幕用的 CJK 字体：在本机常见位置寻找，找到则返回字节。"""
+        candidates = [
+            r"C:\Windows\Fonts\msyh.ttc",
+            r"C:\Windows\Fonts\msyhbd.ttc",
+            r"C:\Windows\Fonts\simhei.ttf",
+            r"C:\Windows\Fonts\simsun.ttc",
+            r"C:\Windows\Fonts\STKAITI.TTF",
+            r"C:\Windows\Fonts\STSONG.TTF",
+            r"C:\Windows\Fonts\NOTO-SANS-SC.TTF",
+            r"C:\Windows\Fonts\NotoSansSC-Regular.ttf",
+        ]
+        for c in candidates:
+            if os.path.isfile(c):
+                try:
+                    with open(c, "rb") as fh:
+                        data = fh.read()
+                except OSError as e:
+                    self._send_json(500, {"ok": False, "error": str(e)})
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "font/collection" if c.lower().endswith(".ttc") else "font/ttf")
+                self.send_header("Content-Length", str(len(data)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(data)
+                return
+        self._send_json(404, {"ok": False, "error": "未找到系统 CJK 字体"})
 
-    def do_DELETE(self):
-        parsed = urllib.parse.urlparse(self.path)
-        if parsed.path.rstrip("/") != "/api/posters":
-            return super().do_DELETE()
-        name = (urllib.parse.parse_qs(parsed.query).get("name") or [""])[0]
-        if not name:
-            self._send_json(400, {"ok": False, "error": "缺少 name 参数"})
+    def _broadcast_upload(self, parsed):
+        """播报媒体上传：POST /api/broadcast/upload?kind=video|image|audio|voice&ext=<后缀>
+        正文为文件二进制；落入 generated_videos/broadcast/，返回 {ok,url,name,size}。
+        url 形如 /file?p=<绝对路径>，复用海报已有的 /file 预览路由（localhost-only）。
+        """
+        qs = urllib.parse.parse_qs(parsed.query)
+        kind = (qs.get("kind") or [""])[0]
+        ext = (qs.get("ext") or [""])[0].lower().lstrip(".")
+        if kind not in ("video", "image", "audio", "voice"):
+            self._send_json(400, {"ok": False, "error": "kind 必须为 video/image/audio/voice"})
             return
-        ok, target, code, err = self._check_poster(name)
-        if not ok:
-            self._send_json(code, {"ok": False, "error": err})
+        if ext not in BROADCAST_EXTS:
+            self._send_json(400, {"ok": False, "error": "不支持的媒体类型: ." + ext})
             return
         try:
-            os.remove(target)
-            delete_meta(name)
-            # 同时清理该海报关联的媒体目录（视频/音频已随海报删除，无保留必要）
-            mbase = name[:-5] if name.lower().endswith(".html") else name
-            mdir = os.path.join(MEDIA_DIR, mbase)
-            if os.path.isdir(mdir):
+            clen = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            clen = 0
+        if clen <= 0 or clen > BROADCAST_MAX_BYTES:
+            self._send_json(400, {"ok": False, "error": "文件大小不合法（0 或超出上限）"})
+            return
+        try:
+            data = self.rfile.read(clen)
+        except OSError as e:
+            self._send_json(500, {"ok": False, "error": "读取上传数据失败: " + str(e)})
+            return
+        self._broadcast_ensure_dirs()
+        # 唯一文件名：时间戳_随机_类型.ext
+        import random
+        stamp = time.strftime("%Y%m%d%H%M%S")
+        rnd = "".join(random.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(6))
+        fname = "%s_%s_%s.%s" % (stamp, rnd, kind, ext)
+        outp = os.path.join(BROADCAST_MEDIA_DIR, fname)
+        try:
+            with open(outp, "wb") as fh:
+                fh.write(data)
+        except OSError as e:
+            self._send_json(500, {"ok": False, "error": str(e)})
+            return
+        url = "/file?p=" + urllib.parse.quote(os.path.abspath(outp))
+        self._send_json(200, {"ok": True, "url": url, "name": fname, "size": len(data), "kind": kind})
+
+    def _broadcast_put_project(self, parsed):
+        qs = urllib.parse.parse_qs(parsed.query)
+        name = (qs.get("name") or [""])[0]
+        fn = self._broadcast_safe_name(name)
+        if not fn:
+            self._send_json(400, {"ok": False, "error": "非法工程名"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        raw = self.rfile.read(length) if length else b"{}"
+        # 校验为合法 JSON（不强制 schema，前端全权负责结构）
+        try:
+            json.loads(raw.decode("utf-8"))
+        except ValueError as e:
+            self._send_json(400, {"ok": False, "error": "工程 JSON 解析失败: " + str(e)})
+            return
+        self._broadcast_ensure_dirs()
+        fp = os.path.join(BROADCAST_PROJECT_DIR, fn)
+        err = self._safe_write(fp, raw)
+        if err:
+            self._send_json(500, {"ok": False, "error": str(err)})
+            return
+        # 返回显示名（不含 .json），避免前端把文件名误当显示名写入 S.name 导致 _json.json 累积
+        self._send_json(200, {"ok": True, "name": os.path.splitext(fn)[0]})
+
+    def _safe_write(self, path, data):
+        """健壮性写文件：先清只读位，再写临时文件并原子替换，遇锁重试多次。
+        返回 None 表示成功；否则返回最后的 OSError。"""
+        try:
+            if os.path.exists(path):
+                os.chmod(path, 0o666)  # 解除可能的只读位
+        except OSError:
+            pass
+        tmp = path + ".tmp"
+        last = None
+        for _ in range(6):
+            try:
+                with open(tmp, "wb") as fh:
+                    fh.write(data)
+                os.replace(tmp, path)  # 原子替换（Windows 下也尽量原子）
+                return None
+            except OSError as e:
+                last = e
                 try:
-                    shutil.rmtree(mdir)
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
                 except OSError:
                     pass
-            self._send_json(200, {"ok": True})
-        except Exception as e:
-            self._send_json(500, {"ok": False, "error": str(e)})
+                time.sleep(0.15)
+        return last
 
-    def do_PUT(self):
-        parsed = urllib.parse.urlparse(self.path)
-        p = parsed.path.rstrip("/")
-        if p == "/api/posters":
-            qs = urllib.parse.parse_qs(parsed.query)
-            name = (qs.get("name") or [""])[0]
-            title_param = (qs.get("title") or [""])[0]
-            if not name:
-                self._send_json(400, {"ok": False, "error": "缺少 name 参数"})
-                return
-            ok, target, code, err = self._check_poster(name)
-            if not ok:
-                self._send_json(code, {"ok": False, "error": err})
-                return
-            new_title = (title_param or "").strip()[:80]
-            upsert_meta(name, title=new_title if new_title else None)
-            self._send_json(200, {"ok": True, "name": name, "title": new_title or None})
+    def _broadcast_load_deleted(self):
+        """读逻辑删除索引，返回已删除工程名集合（沙箱禁止物理删除，故用索引）。"""
+        try:
+            with open(BROADCAST_DELETED_INDEX, encoding="utf-8") as fh:
+                data = json.load(fh)
+            if isinstance(data, list):
+                return set(str(x) for x in data)
+        except (OSError, ValueError):
+            pass
+        return set()
+
+    def _broadcast_delete_project(self, parsed):
+        qs = urllib.parse.parse_qs(parsed.query)
+        name = (qs.get("name") or [""])[0]
+        fn = self._broadcast_safe_name(name)
+        if not fn:
+            self._send_json(400, {"ok": False, "error": "非法工程名"})
             return
-        if p == "/api/posters/settings":
-            qs = urllib.parse.parse_qs(parsed.query)
-            name = (qs.get("name") or [""])[0]
-            if not name:
-                self._send_json(400, {"ok": False, "error": "缺少 name 参数"})
-                return
-            ok, target, code, err = self._check_poster(name)
-            if not ok:
-                self._send_json(code, {"ok": False, "error": err})
-                return
-            try:
-                length = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                length = 0
-            raw = self.rfile.read(length) if length else b"{}"
-            try:
-                body = json.loads(raw.decode("utf-8"))
-            except ValueError:
-                body = {}
-            upsert_meta(name, settings=json.dumps(body, ensure_ascii=False))
-            self._send_json(200, {"ok": True})
+        # 沙箱禁止物理删除/重命名工程文件（os.remove / os.replace 均报 WinError 5 拒绝访问），
+        # 故采用“逻辑删除”：把工程名写入索引文件 .deleted.json，列表读取时过滤掉。
+        # 工程文件本身保留在磁盘（沙箱限制无法物理删除），但已从工程列表不可见。
+        deleted = self._broadcast_load_deleted()
+        deleted.add(fn)
+        raw = json.dumps(sorted(deleted), ensure_ascii=False, indent=2).encode("utf-8")
+        err = self._safe_write(BROADCAST_DELETED_INDEX, raw)
+        if err is not None:
+            self._send_json(500, {"ok": False, "error": "删除失败（写入索引）：" + str(err)})
             return
-        return super().do_PUT()
+        self._send_json(200, {"ok": True})
+
+    # ============================================================
+    # 播报模式：AI 字幕生成（faster-whisper 词级时间戳 + 原文案套回）
+    # ============================================================
+    def _srt_resolve_audio(self, raw):
+        """把前端给的 /file?p=<绝对路径> 或裸绝对路径解析成本机音频路径。
+        安全：仅 localhost 可调用（在路由处已校验）+ 仅媒体扩展名白名单。"""
+        if not raw:
+            return None, "缺少音频"
+        s = str(raw).strip()
+        if s.startswith("/file?") or s.startswith("file?"):
+            q = urllib.parse.urlparse(s).query
+            s = (urllib.parse.parse_qs(q).get("p") or [""])[0]
+        s = urllib.parse.unquote(s)
+        if not s:
+            return None, "音频路径为空"
+        ext = os.path.splitext(s)[1].lower().lstrip(".")
+        if ext not in BROADCAST_EXTS:
+            return None, "不支持的音频类型: ." + ext
+        p = os.path.normpath(os.path.abspath(s))
+        if not os.path.isfile(p):
+            return None, "音频文件不存在：" + p
+        return p, None
+
+    @staticmethod
+    def _srt_update(job_id, **kw):
+        with SRT_JOBS_LOCK:
+            job = SRT_JOBS.get(job_id)
+            if job is None:
+                return
+            job.update(kw)
+            job["ts"] = time.time()
+
+    @staticmethod
+    def _srt_gc():
+        """清掉过期任务，避免长期运行内存堆积。"""
+        now = time.time()
+        with SRT_JOBS_LOCK:
+            for k in [k for k, v in SRT_JOBS.items()
+                      if now - v.get("ts", now) > SRT_JOB_TTL]:
+                SRT_JOBS.pop(k, None)
+
+    @classmethod
+    def _srt_worker(cls, job_id, audio, text, target, hard_split, mode, model_size):
+        """后台线程：跑对齐并把结果写回任务表。"""
+        upd = cls._srt_update
+        try:
+            if SRT_RUN_LOCK.locked():
+                upd(job_id, state="running", pct=0.02, msg="排队中：另一个字幕任务正在运行…")
+            with SRT_RUN_LOCK:
+                if job_id not in SRT_JOBS:      # 已被取消
+                    return
+                if SCRIPT_DIR not in sys.path:
+                    sys.path.insert(0, SCRIPT_DIR)
+                import uniform_srt as U
+                upd(job_id, state="running", pct=0.03, msg="准备中…")
+
+                def prog(p, msg):
+                    upd(job_id, state="running", pct=float(p), msg=msg)
+
+                clips = U.generate_clips(
+                    audio=audio, ref_text=text, target=target,
+                    hard_split=hard_split, mode=mode, model_size=model_size,
+                    progress=prog)
+                if not clips:
+                    raise ValueError("未生成任何字幕段")
+                srt_text = U.clips_to_srt(clips)
+                segments = [{"index": i + 1, "start": round(st, 3), "end": round(en, 3),
+                             "text": tx, "chars": len(tx)}
+                            for i, (st, en, tx) in enumerate(clips)]
+                lens = [s["chars"] for s in segments]
+                upd(job_id, state="done", pct=1.0,
+                    msg="完成：%d 段，%d–%d 字（极差 %d）" % (
+                        len(segments), min(lens), max(lens), max(lens) - min(lens)),
+                    srt=srt_text, segments=segments)
+        except Exception as e:  # noqa: BLE001 — 任何失败都要回传给前端
+            msg = str(e) or e.__class__.__name__
+            if "faster_whisper" in msg or isinstance(e, ImportError):
+                msg = "未安装 faster-whisper，请先执行：pip install faster-whisper"
+            cls._srt_update(job_id, state="error", pct=1.0, msg="失败", error=msg)
+
+    def _srt_env(self):
+        """前端探测依赖是否就绪。"""
+        if SCRIPT_DIR not in sys.path:
+            sys.path.insert(0, SCRIPT_DIR)
+        whisper_ok = False
+        mutagen_ok = False
+        try:
+            import uniform_srt as U
+            whisper_ok = U.has_whisper()
+            mutagen_ok = U.MP3 is not None
+        except Exception:
+            pass
+        self._send_json(200, {"ok": True, "whisper": whisper_ok, "mutagen": mutagen_ok,
+                              "models": ["tiny", "base", "small", "medium"],
+                              "busy": SRT_RUN_LOCK.locked()})
+
+    def _srt_gen(self, parsed):
+        """POST /api/broadcast/srt/gen  body: {audio, text, target, hardSplit, mode, model}"""
+        if self.client_address[0] not in ("127.0.0.1", "::1"):
+            self._send_json(403, {"ok": False, "error": "localhost only"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            body = json.loads(raw.decode("utf-8") or "{}")
+        except ValueError as e:
+            self._send_json(400, {"ok": False, "error": "请求体不是合法 JSON: " + str(e)})
+            return
+
+        mode = body.get("mode") or "audio"
+        if mode not in ("audio", "text"):
+            self._send_json(400, {"ok": False, "error": "mode 必须为 audio 或 text"})
+            return
+        text = (body.get("text") or "").strip()
+        if len(text) > SRT_MAX_TEXT:
+            self._send_json(400, {"ok": False, "error": "文案过长（上限 %d 字）" % SRT_MAX_TEXT})
+            return
+        audio = None
+        if body.get("audio"):
+            audio, err = self._srt_resolve_audio(body.get("audio"))
+            if err:
+                self._send_json(400, {"ok": False, "error": err})
+                return
+        if mode == "audio" and not audio:
+            self._send_json(400, {"ok": False, "error": "请先上传播报语音"})
+            return
+        if mode == "text" and not text:
+            self._send_json(400, {"ok": False, "error": "纯文案模式需要填写播报文案"})
+            return
+        try:
+            target = int(body.get("target") or 22)
+        except (TypeError, ValueError):
+            target = 22
+        target = max(6, min(60, target))
+        hard_split = bool(body.get("hardSplit"))
+        model_size = body.get("model") or "small"
+        if model_size not in ("tiny", "base", "small", "medium"):
+            model_size = "small"
+
+        self._srt_gc()
+        job_id = uuid.uuid4().hex[:12]
+        with SRT_JOBS_LOCK:
+            SRT_JOBS[job_id] = {"state": "pending", "pct": 0.0, "msg": "已提交…",
+                                "srt": "", "segments": [], "error": "", "ts": time.time()}
+        t = threading.Thread(target=self._srt_worker,
+                             args=(job_id, audio, text, target, hard_split, mode, model_size),
+                             daemon=True)
+        t.start()
+        self._send_json(200, {"ok": True, "job": job_id,
+                              "aligned": bool(mode == "audio" and text)})
+
+    def _srt_job(self, parsed):
+        """GET /api/broadcast/srt/job?id=<jobId>"""
+        job_id = (urllib.parse.parse_qs(parsed.query).get("id") or [""])[0]
+        with SRT_JOBS_LOCK:
+            job = SRT_JOBS.get(job_id)
+            snap = dict(job) if job else None
+        if snap is None:
+            self._send_json(404, {"ok": False, "error": "任务不存在或已过期"})
+            return
+        snap.pop("ts", None)
+        snap["ok"] = True
+        self._send_json(200, snap)
+
+    def _srt_cancel(self, parsed):
+        """DELETE /api/broadcast/srt/job?id=<jobId> —— 丢弃结果（转写线程跑完自然退出）。"""
+        job_id = (urllib.parse.parse_qs(parsed.query).get("id") or [""])[0]
+        with SRT_JOBS_LOCK:
+            existed = SRT_JOBS.pop(job_id, None) is not None
+        self._send_json(200 if existed else 404, {"ok": existed})
 
     def do_POST(self):
-        """上传媒体（背景视频/音频）：导入到固定视频库 <仓库>/generated_videos/，并回 /file?p=<绝对路径> 引用。
-        请求：POST /api/media?name=<海报.html>&kind=video|audio&idx=<序号>&ext=<后缀>
-        正文：文件原始二进制字节（不限 multipart，直接二进制，便于本地工具简单处理）。
-        响应：{ ok, url }  url 形如 /file?p=<generated_videos 下绝对路径>，供前端持久化与刷新后重加载
-              （海报仅保存此路径引用、不按海报复制文件）。
-        """
+        """海报媒体上传 + 播报媒体上传（命名空间隔离）。"""
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path.rstrip("/") != "/api/media":
+        p = parsed.path.rstrip("/")
+        if p == "/api/broadcast/upload":
+            self._broadcast_upload(parsed)
+            return
+        if p == "/api/broadcast/srt/gen":
+            self._srt_gen(parsed)
+            return
+        # ---- 以下为海报模式原有上传逻辑（不改动） ----
+        if p != "/api/media":
             return super().do_POST()
+        # ===== 以下为海报模式 /api/media 上传（原逻辑，保持不动） =====
         qs = urllib.parse.parse_qs(parsed.query)
         name = (qs.get("name") or [""])[0]
         kind = (qs.get("kind") or [""])[0]
@@ -653,6 +1014,105 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         url = "/file?p=" + urllib.parse.quote(os.path.abspath(outp))
         self._send_json(200, {"ok": True, "url": url})
+
+    def _send_json(self, code, obj):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
+
+    def _check_poster(self, name):
+        """校验 name 是否为允许操作的 output 下 .html 海报；返回 (ok, target, code, err)。"""
+        if (name in EXCLUDE_NAMES or name.startswith(EXCLUDE_PREFIX)
+                or not name.lower().endswith(".html")
+                or "/" in name or "\\" in name):
+            return (False, None, 403, "不允许修改该文件")
+        target = os.path.abspath(os.path.join(OUT_DIR, name))
+        base = os.path.abspath(OUT_DIR)
+        if not (target == base or target.startswith(base + os.sep)):
+            return (False, None, 403, "不允许修改该文件")
+        if not os.path.isfile(target):
+            return (False, None, 404, "文件不存在")
+        return (True, target, 200, None)
+
+    def do_DELETE(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path.rstrip("/") == "/api/broadcast/project":
+            self._broadcast_delete_project(parsed)
+            return
+        if parsed.path.rstrip("/") == "/api/broadcast/srt/job":
+            self._srt_cancel(parsed)
+            return
+        if parsed.path.rstrip("/") != "/api/posters":
+            return super().do_DELETE()
+        name = (urllib.parse.parse_qs(parsed.query).get("name") or [""])[0]
+        if not name:
+            self._send_json(400, {"ok": False, "error": "缺少 name 参数"})
+            return
+        ok, target, code, err = self._check_poster(name)
+        if not ok:
+            self._send_json(code, {"ok": False, "error": err})
+            return
+        try:
+            os.remove(target)
+            delete_meta(name)
+            # 同时清理该海报关联的媒体目录（视频/音频已随海报删除，无保留必要）
+            mbase = name[:-5] if name.lower().endswith(".html") else name
+            mdir = os.path.join(MEDIA_DIR, mbase)
+            if os.path.isdir(mdir):
+                try:
+                    shutil.rmtree(mdir)
+                except OSError:
+                    pass
+            self._send_json(200, {"ok": True})
+        except Exception as e:
+            self._send_json(500, {"ok": False, "error": str(e)})
+
+    def do_PUT(self):
+        parsed = urllib.parse.urlparse(self.path)
+        p = parsed.path.rstrip("/")
+        if p == "/api/broadcast/project":
+            self._broadcast_put_project(parsed)
+            return
+        if p == "/api/posters":
+            qs = urllib.parse.parse_qs(parsed.query)
+            name = (qs.get("name") or [""])[0]
+            title_param = (qs.get("title") or [""])[0]
+            if not name:
+                self._send_json(400, {"ok": False, "error": "缺少 name 参数"})
+                return
+            ok, target, code, err = self._check_poster(name)
+            if not ok:
+                self._send_json(code, {"ok": False, "error": err})
+                return
+            new_title = (title_param or "").strip()[:80]
+            upsert_meta(name, title=new_title if new_title else None)
+            self._send_json(200, {"ok": True, "name": name, "title": new_title or None})
+            return
+        if p == "/api/posters/settings":
+            qs = urllib.parse.parse_qs(parsed.query)
+            name = (qs.get("name") or [""])[0]
+            if not name:
+                self._send_json(400, {"ok": False, "error": "缺少 name 参数"})
+                return
+            ok, target, code, err = self._check_poster(name)
+            if not ok:
+                self._send_json(code, {"ok": False, "error": err})
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except ValueError:
+                body = {}
+            upsert_meta(name, settings=json.dumps(body, ensure_ascii=False))
+            self._send_json(200, {"ok": True})
+            return
+        return super().do_PUT()
 
     def guess_type(self, path):
         if path.endswith(".wasm"):
