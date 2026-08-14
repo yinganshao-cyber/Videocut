@@ -259,6 +259,15 @@
     };
   }
 
+  function applySrtDefaults() {
+    var d = (window.APP_CONFIG && window.APP_CONFIG.srt_defaults) || {};
+    var t = (typeof d.target === "number") ? d.target : 22;
+    var m = d.model_size || "small";
+    var tEl = $("gsTarget"), vEl = $("gsTargetVal"), mEl = $("gsModel");
+    if (tEl) { tEl.value = t; if (vEl) vEl.textContent = t + " 字"; }
+    if (mEl) mEl.value = m;
+  }
+
   function init() {
     if (!$("genSrtPanel")) return;
     bindFold();
@@ -274,6 +283,7 @@
     refreshVoiceOptions();
     syncReady();
     probeEnv();
+    applySrtDefaults();
     // 语音轨可能在别处（左上「＋播报语音」）变化，轻量轮询保持下拉同步
     setInterval(refreshVoiceOptions, 1500);
   }

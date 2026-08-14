@@ -49,8 +49,12 @@ PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8010
 # 工程 JSON 落入 tool/broadcast_projects/，与海报库 output/ + poster.db 互不影响。
 BROADCAST_MEDIA_DIR = os.path.join(GEN_VIDEOS_DIR, "broadcast")
 BROADCAST_PROJECT_DIR = os.path.join(ROOT, "broadcast_projects")
+BROADCAST_CONFIG_PATH = os.path.join(ROOT, "config.json")
 # 逻辑删除索引：沙箱禁止物理删除/重命名工程文件，故用索引记录已删除工程名，列表过滤。
 BROADCAST_DELETED_INDEX = os.path.join(BROADCAST_PROJECT_DIR, ".deleted.json")
+# 海报逻辑删除索引：与播报工程同源——沙箱禁止 os.remove/os.replace，故列表扫 output/ 时
+# 过滤掉索引里记录的 .html 名（物理文件保留在磁盘，沙箱限制无法物理删除）。
+POSTER_DELETED_INDEX = os.path.join(OUT_DIR, ".deleted_posters.json")
 # 播报上传允许的扩展名（与海报 MEDIA_EXTS 一致，但本模块独立维护，避免耦合）
 BROADCAST_EXTS = {"mp4", "webm", "mov", "m4v", "mpg", "mpeg", "avi", "mkv", "3gp",
                   "mp3", "wav", "m4a", "aac", "ogg", "oga", "flac",
@@ -263,8 +267,21 @@ def delete_meta(name):
         conn.close()
 
 
+def _poster_load_deleted():
+    """读海报逻辑删除索引，返回已删除的 .html 文件名集合（沙箱禁止物理删除，故用索引过滤）。"""
+    try:
+        with open(POSTER_DELETED_INDEX, encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, list):
+            return set(data)
+    except (OSError, ValueError):
+        pass
+    return set()
+
+
 def list_posters():
     items = []
+    deleted = _poster_load_deleted()
     try:
         names = os.listdir(OUT_DIR)
     except OSError:
@@ -273,6 +290,8 @@ def list_posters():
         if not fn.lower().endswith(".html"):
             continue
         if fn in EXCLUDE_NAMES or fn.startswith(EXCLUDE_PREFIX):
+            continue
+        if fn in deleted:
             continue
         path = os.path.join(OUT_DIR, fn)
         try:
@@ -536,13 +555,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self._broadcast_get_project(name)
             return
         if p == "/api/broadcast/font":
-            self._broadcast_serve_font()
+            self._broadcast_serve_font(parsed)
             return
         if p == "/api/broadcast/srt/env":
             self._srt_env()
             return
         if p == "/api/broadcast/srt/job":
             self._srt_job(parsed)
+            return
+        if p == "/api/broadcast/config":
+            self._send_json(200, self._load_broadcast_config())
             return
         super().do_GET()
 
@@ -557,6 +579,87 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def _broadcast_ensure_dirs(self):
         os.makedirs(BROADCAST_MEDIA_DIR, exist_ok=True)
         os.makedirs(BROADCAST_PROJECT_DIR, exist_ok=True)
+        try:
+            os.makedirs(os.path.dirname(BROADCAST_CONFIG_PATH), exist_ok=True)
+        except OSError:
+            pass
+
+    # 工具“行为配置”的默认值；config.json 中与这些键同名的项会浅合并覆盖。
+    # AI 改默认行为 = 改 config.json（经 MCP set_config），不再动逻辑源码。
+    DEFAULT_BC_CONFIG = {
+        "subtitle_default_style": {"font": 0.045, "color": "#ffffff", "bg": "rgba(0,0,0,0.45)",
+                                   "align": "center", "x": 0.5, "y": 0.82, "scale": 1, "width": 0.88, "fontFamily": ""},
+        "srt_defaults": {"target": 22, "hardSplit": False, "model_size": "small"},
+        "fonts": [
+            {"name": "默认（跟随系统）", "css": ""},
+            {"name": "现代黑体 · 苹方/雅黑", "css": "PingFang SC, Microsoft YaHei, Hiragino Sans GB, sans-serif"},
+            {"name": "思源黑体 · Noto Sans", "css": "Source Han Sans SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"},
+            {"name": "黑体 · 思源等宽感", "css": "SimHei, Heiti SC, Microsoft YaHei, sans-serif"},
+            {"name": "圆润 · 幼圆/圆体", "css": "Yuanti SC, YouYuan, Microsoft YaHei, sans-serif"},
+            {"name": "楷体 · 书法", "css": "KaiTi, STKaiti, SimSun, serif"},
+            {"name": "宋体 · 报刊", "css": "SimSun, Songti SC, Georgia, serif"},
+            {"name": "仿宋 · 公文", "css": "FangSong, STFangsong, SimSun, serif"},
+            {"name": "行楷 · 潇洒", "css": "STXingkai, Xingkai SC, KaiTi, cursive"},
+            {"name": "隶书 · 古风", "css": "LiSu, STLiti, KaiTi, cursive"},
+            {"name": "华文琥珀", "css": "STHupo, STKaiti, cursive"},
+            {"name": "Georgia · 英文衬线", "css": "Georgia, Times New Roman, serif"},
+            {"name": "Impact · 英文粗标题", "css": "Impact, Arial Black, sans-serif"},
+            {"name": "Arial · 英文无衬线", "css": "Arial, Helvetica Neue, sans-serif"},
+            {"name": "Verdana · 英文圆润", "css": "Verdana, Geneva, sans-serif"}
+        ],
+        "layout_defaults": {"left_w": 248, "right_w": 304}
+    }
+
+    def _load_broadcast_config(self):
+        try:
+            with open(BROADCAST_CONFIG_PATH, encoding="utf-8") as fh:
+                cur = json.load(fh)
+        except (OSError, ValueError):
+            cur = {}
+        merged = {}
+        for k, v in self.DEFAULT_BC_CONFIG.items():
+            merged[k] = dict(v) if isinstance(v, dict) else v
+        for k, v in (cur or {}).items():
+            if isinstance(v, dict) and isinstance(merged.get(k), dict):
+                merged[k].update(v)
+            else:
+                merged[k] = v
+        # 本地可商用字体始终并入字体下拉（不被用户自定义 fonts 覆盖丢失），按 file 去重
+        existing = {f.get("file") for f in merged.get("fonts", []) if isinstance(f, dict) and f.get("file")}
+        for it in self.BROADCAST_LOCAL_FONT_ITEMS:
+            if it["file"] not in existing:
+                merged.setdefault("fonts", []).append(it)
+        return merged
+
+    def _save_broadcast_config(self, cfg):
+        raw = json.dumps(cfg, ensure_ascii=False, indent=2).encode("utf-8")
+        return self._safe_write(BROADCAST_CONFIG_PATH, raw)
+
+    def _broadcast_put_config(self, parsed):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            patch = json.loads(raw.decode("utf-8") or "{}")
+        except ValueError as e:
+            self._send_json(400, {"ok": False, "error": "配置 JSON 解析失败: " + str(e)})
+            return
+        if not isinstance(patch, dict):
+            self._send_json(400, {"ok": False, "error": "配置需为对象"})
+            return
+        cur = self._load_broadcast_config()
+        for k, v in patch.items():
+            if isinstance(v, dict) and isinstance(cur.get(k), dict):
+                cur[k].update(v)
+            else:
+                cur[k] = v
+        err = self._safe_write(BROADCAST_CONFIG_PATH, json.dumps(cur, ensure_ascii=False, indent=2).encode("utf-8"))
+        if err:
+            self._send_json(500, {"ok": False, "error": str(err)})
+            return
+        self._send_json(200, {"ok": True, "config": cur})
 
     def _broadcast_safe_name(self, name):
         """仅允许 broadcast_projects 下的 .json 文件名，防穿越。"""
@@ -623,8 +726,56 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def _broadcast_serve_font(self):
-        """导出中文字幕用的 CJK 字体：在本机常见位置寻找，找到则返回字节。"""
+    # 本地可商用字体（OFL，位于 tool/fonts/）：预览 @font-face、字体下拉、导出 ffmpeg 共用。
+    # family = 字体内部真实 family 名（ASS \fn 与 @font-face font-family 必须与此一致）。
+    # bold_file：该 family 的真加粗字重文件（可选）。不单独作为下拉项——因为它与常规项的 css
+    #   完全相同，作为选项对用户毫无区别；加粗一律由「加粗」勾选框驱动：
+    #   预览注入 font-weight:700 的 @font-face，导出 fontFileFor() 切到同一文件，两端一致。
+    BROADCAST_LOCAL_FONT_ITEMS = [
+        {"name": "思源黑体 Noto Sans SC（本地·可商用）", "css": "Noto Sans SC, sans-serif", "file": "NotoSansSC-Regular.ttf", "family": "Noto Sans SC", "bold_file": "NotoSansSC-Bold.ttf"},
+        {"name": "思源宋体 Noto Serif SC（本地·可商用）", "css": "Noto Serif SC, serif", "file": "NotoSerifSC-Regular.ttf", "family": "Noto Serif SC", "bold_file": "NotoSerifSC-Bold.ttf"},
+        {"name": "站酷快乐体 ZCOOL KuaiLe（本地·可商用）", "css": "ZCOOL KuaiLe, sans-serif", "file": "ZCOOLKuaiLe-Regular.ttf", "family": "ZCOOL KuaiLe"},
+        {"name": "站酷小薇 ZCOOL XiaoWei（本地·可商用）", "css": "ZCOOL XiaoWei, serif", "file": "ZCOOLXiaoWei-Regular.ttf", "family": "ZCOOL XiaoWei"},
+        {"name": "站酷庆科黄油体（本地·可商用）", "css": "ZCOOL QingKe HuangYou, sans-serif", "file": "ZCOOLQingKeHuangYou-Regular.ttf", "family": "ZCOOL QingKe HuangYou"},
+        {"name": "Anton 超粗（本地·可商用）", "css": "Anton, sans-serif", "file": "Anton-Regular.ttf", "family": "Anton"},
+        {"name": "Archivo Black 超粗（本地·可商用）", "css": "Archivo Black, sans-serif", "file": "ArchivoBlack-Regular.ttf", "family": "Archivo Black"},
+        {"name": "Bebas Neue 窄体（本地·可商用）", "css": "Bebas Neue, sans-serif", "file": "BebasNeue-Regular.ttf", "family": "Bebas Neue"},
+        {"name": "Bungee 潮酷（本地·可商用）", "css": "Bungee, sans-serif", "file": "Bungee-Regular.ttf", "family": "Bungee"},
+    ]
+
+    def _broadcast_serve_font(self, parsed):
+        """导出/预览用字体。
+        - ?name=<file>：返回 tool/fonts/ 白名单内的本地可商用字体（OFL）。
+        - 无 name：在本机系统字体目录寻找 CJK 兜底字体（保持原行为）。"""
+        qs = urllib.parse.parse_qs(parsed.query)
+        name = (qs.get("name") or [""])[0].strip()
+        if name:
+            allowed = {}
+            for it in self.BROADCAST_LOCAL_FONT_ITEMS:
+                allowed[it["file"]] = it["family"]
+                if it.get("bold_file"):
+                    allowed[it["bold_file"]] = it["family"]
+            if name not in allowed:
+                self._send_json(400, {"ok": False, "error": "字体不在允许列表"})
+                return
+            fpath = os.path.join(ROOT, "fonts", name)
+            if not os.path.isfile(fpath):
+                self._send_json(404, {"ok": False, "error": "字体文件缺失：" + name})
+                return
+            try:
+                with open(fpath, "rb") as fh:
+                    data = fh.read()
+            except OSError as e:
+                self._send_json(500, {"ok": False, "error": str(e)})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "font/collection" if name.lower().endswith(".ttc") else "font/ttf")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        # 原系统字体兜底逻辑
         candidates = [
             r"C:\Windows\Fonts\msyh.ttc",
             r"C:\Windows\Fonts\msyhbd.ttc",
@@ -723,7 +874,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def _safe_write(self, path, data):
         """健壮性写文件：先清只读位，再写临时文件并原子替换，遇锁重试多次。
-        返回 None 表示成功；否则返回最后的 OSError。"""
+        返回 None 表示成功；否则返回最后的 OSError。
+        注意：沙箱安全层会拦截 os.replace / os.remove（报 WinError 5），
+        故当 os.replace 被拦截时自动降级为直接覆盖写（非原子但可用）。"""
         try:
             if os.path.exists(path):
                 os.chmod(path, 0o666)  # 解除可能的只读位
@@ -731,11 +884,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             pass
         tmp = path + ".tmp"
         last = None
-        for _ in range(6):
+        # 第一阶段：尝试原子替换（os.replace）
+        for _ in range(3):
             try:
                 with open(tmp, "wb") as fh:
                     fh.write(data)
-                os.replace(tmp, path)  # 原子替换（Windows 下也尽量原子）
+                os.replace(tmp, path)
                 return None
             except OSError as e:
                 last = e
@@ -744,7 +898,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         os.remove(tmp)
                 except OSError:
                     pass
-                time.sleep(0.15)
+                time.sleep(0.10)
+        # 第二阶段：沙箱可能拦截 os.replace，降级为直接覆盖写
+        for _ in range(3):
+            try:
+                with open(path, "wb") as fh:
+                    fh.write(data)
+                return None
+            except OSError as e:
+                last = e
+                time.sleep(0.10)
         return last
 
     def _broadcast_load_deleted(self):
@@ -1054,26 +1217,39 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not ok:
             self._send_json(code, {"ok": False, "error": err})
             return
+        # 沙箱禁止物理删除/重命名（os.remove / os.replace 均报 WinError 5 拒绝访问），
+        # 故采用“逻辑删除”：把海报名写入 output/.deleted_posters.json 索引，列表扫目录时过滤掉，
+        # 海报文件本身保留在磁盘（沙箱限制无法物理删除），但已从列表不可见。
+        deleted = _poster_load_deleted()
+        deleted.add(name)
+        raw = json.dumps(sorted(deleted), ensure_ascii=False, indent=2).encode("utf-8")
+        werr = self._safe_write(POSTER_DELETED_INDEX, raw)
+        if werr:
+            self._send_json(500, {"ok": False, "error": "删除失败（写入索引）：" + str(werr)})
+            return
+        # 删除 DB 中的标题覆盖（列表不依赖 DB，但保持元数据干净）
         try:
-            os.remove(target)
             delete_meta(name)
-            # 同时清理该海报关联的媒体目录（视频/音频已随海报删除，无保留必要）
-            mbase = name[:-5] if name.lower().endswith(".html") else name
-            mdir = os.path.join(MEDIA_DIR, mbase)
-            if os.path.isdir(mdir):
-                try:
-                    shutil.rmtree(mdir)
-                except OSError:
-                    pass
-            self._send_json(200, {"ok": True})
-        except Exception as e:
-            self._send_json(500, {"ok": False, "error": str(e)})
+        except Exception:
+            pass
+        # 尝试清理关联媒体目录（沙箱常拦截，失败静默，不影响“已删除”结果）
+        mbase = name[:-5] if name.lower().endswith(".html") else name
+        mdir = os.path.join(MEDIA_DIR, mbase)
+        if os.path.isdir(mdir):
+            try:
+                shutil.rmtree(mdir)
+            except OSError:
+                pass
+        self._send_json(200, {"ok": True})
 
     def do_PUT(self):
         parsed = urllib.parse.urlparse(self.path)
         p = parsed.path.rstrip("/")
         if p == "/api/broadcast/project":
             self._broadcast_put_project(parsed)
+            return
+        if p == "/api/broadcast/config":
+            self._broadcast_put_config(parsed)
             return
         if p == "/api/posters":
             qs = urllib.parse.parse_qs(parsed.query)

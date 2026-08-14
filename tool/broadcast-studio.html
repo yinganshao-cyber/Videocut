@@ -132,6 +132,7 @@
   .autosave-ind{
     font-size:12px; color:var(--muted-2); padding:5px 11px; border-radius:8px;
     border:1px solid var(--line); background:var(--surface-2); white-space:nowrap; user-select:none;
+    max-width:320px; overflow:hidden; text-overflow:ellipsis;
   }
   .autosave-ind.ok{color:var(--accent); border-color:var(--accent-line);}
   .autosave-ind.pending{color:#e0a94e; border-color:#5a4a2a;}
@@ -335,6 +336,8 @@
   #props input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);border:3px solid var(--bg);box-shadow:0 0 0 1px var(--accent-line),0 2px 6px rgba(0,0,0,.45);cursor:pointer;}
   #props input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.12);}
   .prop-head{font-size:13px;font-weight:700;margin-bottom:12px;display:flex;align-items:center;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line-soft);}
+  .sel-bar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line-soft);}
+  .btn-ghost.sm{padding:4px 10px;font-size:12px;border-radius:8px;cursor:pointer;line-height:1.4;}
   .prop-head .tag{font-size:11px;padding:2px 8px;border-radius:6px;color:#0c0d11;font-weight:700;}
   .two{display:flex;gap:8px;}
   .two>div{flex:1;}

@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>大字报模式 · 字幕装饰设计器（原型）</title>
+<style>
+  :root{
+    --bg:#0e0f13; --panel:#171922; --panel-2:#1f2230; --line:#2a2e3d;
+    --txt:#e9ebf2; --muted:#9aa0b4; --accent:#FFD23F; --accent-2:#5b8cff;
+    --radius:14px; --shadow:0 8px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);
+    font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .app{display:grid;grid-template-columns:300px 1fr 300px;height:100vh;gap:0}
+  /* ---------- header ---------- */
+  .top{position:fixed;inset:0 0 auto 0;height:54px;display:flex;align-items:center;
+    padding:0 18px;background:linear-gradient(90deg,#121420,#171b29);
+    border-bottom:1px solid var(--line);z-index:5}
+  .top h1{font-size:15px;margin:0;letter-spacing:.5px}
+  .top .tag{font-size:11px;color:var(--muted);margin-left:10px;
+    border:1px solid var(--line);padding:2px 8px;border-radius:20px}
+  .top .sp{flex:1}
+  .top .hint{font-size:11px;color:var(--muted)}
+  .body{margin-top:54px;display:contents}
+  /* ---------- panels ---------- */
+  .panel{background:var(--panel);border-right:1px solid var(--line);
+    padding:18px 16px;overflow:auto}
+  .panel.right{border-right:none;border-left:1px solid var(--line)}
+  .panel h2{font-size:12px;color:var(--muted);text-transform:uppercase;
+    letter-spacing:1px;margin:4px 0 12px}
+  .group{background:var(--panel-2);border:1px solid var(--line);
+    border-radius:var(--radius);padding:14px;margin-bottom:14px}
+  .group .gtitle{font-size:13px;font-weight:600;margin-bottom:10px;
+    display:flex;align-items:center;gap:8px}
+  .group .gtitle .dot{width:7px;height:7px;border-radius:50%;background:var(--accent-2)}
+  label{font-size:12px;color:var(--muted);display:block;margin:10px 0 5px}
+  .row{display:flex;align-items:center;gap:10px}
+  .row.between{justify-content:space-between}
+  input[type=text],textarea,select{width:100%;background:#0f1118;color:var(--txt);
+    border:1px solid var(--line);border-radius:9px;padding:9px 10px;font-size:13px;
+    font-family:inherit;outline:none}
+  textarea{resize:vertical;min-height:54px;line-height:1.5}
+  input[type=text]:focus,textarea:focus,select:focus{border-color:var(--accent-2)}
+  input[type=color]{width:42px;height:32px;border:1px solid var(--line);
+    border-radius:8px;background:#0f1118;padding:2px;cursor:pointer}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .val{font-size:12px;color:var(--accent);min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+  /* toggle */
+  .switch{position:relative;width:46px;height:26px;flex:0 0 auto}
+  .switch input{display:none}
+  .switch span{position:absolute;inset:0;background:#333a4d;border-radius:30px;transition:.2s}
+  .switch span:before{content:"";position:absolute;width:20px;height:20px;left:3px;top:3px;
+    background:#fff;border-radius:50%;transition:.2s}
+  .switch input:checked + span{background:var(--accent)}
+  .switch input:checked + span:before{transform:translateX(20px)}
+  .btn{width:100%;background:var(--accent-2);color:#fff;border:none;border-radius:9px;
+    padding:10px;font-size:13px;font-weight:600;cursor:pointer;margin-top:6px}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--txt)}
+  .btn:hover{filter:brightness(1.08)}
+  .chk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--txt);margin:10px 0 2px}
+  .chk input{width:16px;height:16px;accent-color:var(--accent)}
+  /* ---------- stage ---------- */
+  .stage{display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(120% 120% at 50% 0%,#1a1d2b 0%,#0c0d12 70%);
+    padding:24px;gap:14px;overflow:auto}
+  .frame{position:relative;width:360px;height:640px;border-radius:22px;overflow:hidden;
+    box-shadow:var(--shadow),0 0 0 1px rgba(255,255,255,.06);
+    background:
+      radial-gradient(80% 60% at 70% 18%,rgba(91,140,255,.35),transparent 60%),
+      radial-gradient(90% 70% at 20% 90%,rgba(255,90,140,.28),transparent 55%),
+      linear-gradient(160deg,#10131f 0%,#1b1330 50%,#0a0c14 100%);}
+  .frame .scene-light{position:absolute;inset:0;
+    background:radial-gradient(60% 40% at 50% 30%,rgba(255,255,255,.06),transparent 70%)}
+  .safe{position:absolute;left:18px;right:18px;top:54px;bottom:54px;
+    border:1px dashed rgba(255,255,255,.18);border-radius:10px;display:none;pointer-events:none}
+  .safe.on{display:block}
+  .safe:before{content:"安全区";position:absolute;left:6px;top:4px;font-size:10px;color:rgba(255,255,255,.4)}
+  /* segments */
+  .seg{position:absolute;transform:translate(-50%,-50%);text-align:center;
+    line-height:1.15;font-weight:800;will-change:transform;padding:6px 10px;
+    transition:transform .25s ease}
+  .seg .ch{display:inline-block}
+  .seg .hl{color:var(--accent);font-family:inherit}
+  /* template A: 描边高亮（无框，粗描边） */
+  .tpl-A{color:#fff;font-size:40px;
+    -webkit-text-stroke:3px #0c0c14;paint-order:stroke fill;
+    text-shadow:0 6px 18px rgba(0,0,0,.55)}
+  .tpl-A .hl{-webkit-text-stroke:3px #0c0c14}
+  /* template B: 色块衬底（经典大字报） */
+  .tpl-B{color:#fff;font-size:38px;background:#E60012;border-radius:12px;
+    padding:14px 18px;box-shadow:0 10px 26px rgba(180,0,12,.5),inset 0 0 0 3px rgba(255,255,255,.18)}
+  .tpl-B .hl{color:var(--accent)}
+  /* template C: 渐变光晕（现代） */
+  .tpl-C{color:#fff;font-size:38px;background:linear-gradient(135deg,#6D5BFF,#00C2FF);
+    border-radius:18px;padding:14px 20px;
+    box-shadow:0 0 34px rgba(109,91,255,.6),0 10px 26px rgba(0,0,0,.45)}
+  .tpl-C .hl{color:#ffe27a}
+  /* template D: 贴纸描边（活泼） */
+  .tpl-D{color:#15203a;font-size:38px;background:#fffdf5;border-radius:16px;
+    padding:13px 18px;border:3px dashed #15203a;
+    box-shadow:0 12px 24px rgba(0,0,0,.35)}
+  .tpl-D .hl{color:#E60012;font-family:inherit}
+  /* plain (mode off) */
+  .plain{position:absolute;left:50%;bottom:42px;transform:translateX(-50%);
+    color:#fff;font-size:22px;background:rgba(0,0,0,.5);padding:10px 16px;border-radius:10px;
+    max-width:86%;text-align:center;line-height:1.4}
+  /* template gallery */
+  .tpl-card{position:relative;border:1px solid var(--line);border-radius:12px;
+    padding:10px;margin-bottom:12px;cursor:pointer;background:var(--panel-2);transition:.15s}
+  .tpl-card:hover{border-color:#3b4256}
+  .tpl-card.sel{border-color:var(--accent);box-shadow:0 0 0 2px rgba(255,210,63,.25)}
+  .tpl-card .name{font-size:12px;font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between}
+  .tpl-card .name small{color:var(--muted);font-weight:400}
+  .tpl-card .mini{height:88px;border-radius:8px;display:flex;align-items:center;
+    justify-content:center;overflow:hidden;background:#0c0d14}
+  .tpl-card .mini span{font-weight:800;font-size:18px;padding:6px 10px;border-radius:8px;line-height:1.1}
+  .mini .tpl-A{font-size:18px}
+  .mini .tpl-B{font-size:16px;padding:8px 12px}
+  .mini .tpl-C{font-size:16px;padding:8px 12px}
+  .mini .tpl-D{font-size:16px;padding:7px 11px}
+  .foot{font-size:11px;color:var(--muted);text-align:center;margin-top:8px;line-height:1.6}
+  .seg .hl{font-family:var(--hl-font,inherit)}
+</style>
+</head>
+<body>
+  <div class="top">
+    <h1>大字报模式 · 字幕装饰设计器</h1>
+    <span class="tag">原型 / 高保真</span>
+    <div class="sp"></div>
+    <span class="hint">实时预览 · 改任意参数立即生效</span>
+  </div>
+
+  <div class="app">
+    <!-- ============ LEFT CONTROLS ============ -->
+    <div class="panel left">
+      <h2>控制面板</h2>
+
+      <div class="group">
+        <div class="gtitle"><span class="dot"></span>模式开关</div>
+        <div class="row between">
+          <span style="font-size:13px">大字报模式</span>
+          <label class="switch"><input type="checkbox" id="enabled" checked><span></span></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="showGuide"> 显示安全区参考线</label>
+      </div>
+
+      <div class="group">
+        <div class="gtitle"><span class="dot"></span>文案与分段</div>
+        <label>字幕文案</label>
+        <textarea id="text">香港身份能给你带来什么？</textarea>
+        <label>分成几段 <span class="val" id="segVal">3</span></label>
+        <input type="range" id="segments" min="1" max="5" step="1" value="3">
+        <label>段落随机强度 <span class="val" id="randVal">0.6</span></label>
+        <input type="range" id="randomStrength" min="0" max="1" step="0.05" value="0.6">
+        <button class="btn ghost" id="reroll">↻ 重新随机排布</button>
+      </div>
+
+      <div class="group">
+        <div class="gtitle"><span class="dot"></span>重点突出文字</div>
+        <label>重点词（将高亮强调）</label>
+        <input type="text" id="keyText" value="香港身份" placeholder="如：香港身份">
+        <label>重点颜色</label>
+        <div class="row">
+          <input type="color" id="keyColor" value="#FFD23F">
+          <input type="text" id="keyColorHex" value="#FFD23F" style="flex:1">
+        </div>
+        <label>重点字体</label>
+        <select id="keyFont">
+          <option value='"PingFang SC","Microsoft YaHei",sans-serif'>无衬线（默认）</option>
+          <option value='KaiTi,"STKaiti",serif'>楷体</option>
+          <option value='SimSun,"Songti SC",serif'>宋体</option>
+          <option value='"Heiti SC","Microsoft YaHei",sans-serif'>黑体</option>
+          <option value='"LiSu","STLiti",serif'>隶书（艺术）</option>
+          <option value='"YouYuan",sans-serif'>幼圆</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- ============ CENTER STAGE ============ -->
+    <div class="stage">
+      <div class="frame" id="frame">
+        <div class="scene-light"></div>
+        <div class="safe" id="safe"></div>
+        <div id="segs"></div>
+        <div class="plain" id="plain" style="display:none"></div>
+      </div>
+      <div class="foot">9 : 16 预览 · 每段在屏幕内随机错落插入，重点词以强调色+自定义字体突出</div>
+    </div>
+
+    <!-- ============ RIGHT TEMPLATES ============ -->
+    <div class="panel right">
+      <h2>背景框模板库</h2>
+      <div id="gallery"></div>
+      <div class="foot">
+        模板 A 描边高亮 · B 色块衬底<br>
+        C 渐变光晕 · D 贴纸描边<br><br>
+        选中后左侧预览即时套用。<br>
+        设计定稿后该逻辑可移植进<br>
+        broadcast.js 导出烧录。
+      </div>
+    </div>
+  </div>
+
+<script>
+const state = {
+  enabled:true, text:"香港身份能给你带来什么？", segments:3,
+  randomStrength:0.6, keyText:"香港身份", keyColor:"#FFD23F",
+  keyFont:'"PingFang SC","Microsoft YaHei",sans-serif',
+  template:"A", showGuide:false
+};
+
+const TEMPLATES = [
+  {id:"A", name:"描边高亮", desc:"强对比 · 资讯类"},
+  {id:"B", name:"色块衬底", desc:"经典大字报"},
+  {id:"C", name:"渐变光晕", desc:"现代 · 品牌"},
+  {id:"D", name:"贴纸描边", desc:"活泼 · 短视频"},
+];
+
+const $ = id => document.getElementById(id);
+const W=360, H=640;
+
+// split full text into n roughly-equal segments
+function splitText(t,n){
+  if(n<=1) return [t];
+  const chars=[...t];
+  const base=Math.ceil(chars.length/n);
+  const out=[]; let cur="";
+  for(const c of chars){ cur+=c; if([...cur].length>=base && out.length<n-1){ out.push(cur); cur=""; } }
+  if(cur) out.push(cur);
+  return out;
+}
+// highlight index set on full text
+function highlightSet(t,key){
+  const s=new Set(); if(!key) return s;
+  const i=t.indexOf(key);
+  if(i>=0){ for(let k=0;k<key.length;k++) s.add(i+k); }
+  return s;
+}
+// non-overlapping random placement
+function place(n, baseW, baseH){
+  const xmin=34, xmax=W-34, ymin=80, ymax=H-80;
+  const placed=[];
+  for(let i=0;i<n;i++){
+    let pick=null;
+    for(let t=0;t<400;t++){
+      const x=xmin+Math.random()*(xmax-xmin);
+      const y=ymin+Math.random()*(ymax-ymin);
+      const rot=(Math.random()*2-1)*12*state.randomStrength;
+      const scale=0.9+Math.random()*0.25;
+      const w=baseW*scale+28, h=baseH*scale+24;
+      let ok=true;
+      for(const p of placed){
+        if(Math.abs(x-p.x)<(w+p.w)/2+12 && Math.abs(y-p.y)<(h+p.h)/2+12){ ok=false; break; }
+      }
+      pick={x,y,rot,scale,w,h};
+      if(ok) break;
+    }
+    placed.push(pick);
+  }
+  // overlap fallback -> vertical stack
+  let overlap=false;
+  for(let i=0;i<placed.length;i++) for(let j=i+1;j<placed.length;j++){
+    const a=placed[i],b=placed[j];
+    if(Math.abs(a.x-b.x)<(a.w+b.w)/2+12 && Math.abs(a.y-b.y)<(a.h+b.h)/2+12) overlap=true;
+  }
+  if(overlap){
+    const top=110, bot=H-110, step=(bot-top)/Math.max(1,n-1);
+    placed.forEach((p,i)=>{ p.x=W/2; p.y=top+step*i; p.rot=(i%2?1:-1)*4*state.randomStrength; });
+  }
+  return placed;
+}
+
+function render(){
+  const segsBox=$("segs"), plain=$("plain"), safe=$("safe");
+  safe.className = state.showGuide ? "safe on" : "safe";
+  segsBox.innerHTML="";
+  if(!state.enabled){
+    plain.style.display="block"; plain.textContent=state.text; return;
+  }
+  plain.style.display="none";
+  document.documentElement.style.setProperty("--hl-font", state.keyFont);
+
+  const parts=splitText(state.text, state.segments);
+  const hl=highlightSet(state.text, state.keyText);
+  const idxMap={}; // char global index per segment
+  let gi=0; const segIdx=parts.map(p=>{ const s=[]; for(let k=0;k<[...p].length;k++) s.push(gi++); return s; });
+
+  // estimate box size from longest segment
+  const longest=Math.max(...parts.map(p=>[...p].length));
+  const fs = state.template==="A"?40:38;
+  const baseW=longest*fs*0.62, baseH=fs*1.25;
+  const pos=place(parts.length, baseW, baseH);
+
+  parts.forEach((p,si)=>{
+    const el=document.createElement("div");
+    el.className="seg tpl-"+state.template;
+    const pp=pos[si];
+    el.style.left=pp.x+"px"; el.style.top=pp.y+"px";
+    el.style.transform=`translate(-50%,-50%) rotate(${pp.rot}deg) scale(${pp.scale})`;
+    const chars=[...p]; let html="";
+    chars.forEach((c,ci)=>{
+      const g=segIdx[si][ci];
+      html += hl.has(g) ? `<span class="ch hl">${c}</span>` : `<span class="ch">${c}</span>`;
+    });
+    el.innerHTML=html;
+    segsBox.appendChild(el);
+  });
+}
+
+function buildGallery(){
+  const g=$("gallery"); g.innerHTML="";
+  TEMPLATES.forEach(t=>{
+    const c=document.createElement("div");
+    c.className="tpl-card"+(state.template===t.id?" sel":"");
+    c.innerHTML=`<div class="name">${t.name} <small>${t.desc}</small></div>
+      <div class="mini"><span class="tpl-${t.id}">香港身份</span></div>`;
+    c.onclick=()=>{ state.template=t.id; buildGallery(); render(); };
+    g.appendChild(c);
+  });
+}
+
+// ---- bindings ----
+$("enabled").onchange=e=>{ state.enabled=e.target.checked; render(); };
+$("showGuide").onchange=e=>{ state.showGuide=e.target.checked; render(); };
+$("text").oninput=e=>{ state.text=e.target.value; render(); };
+$("segments").oninput=e=>{ state.segments=+e.target.value; $("segVal").textContent=e.target.value; render(); };
+$("randomStrength").oninput=e=>{ state.randomStrength=+e.target.value; $("randVal").textContent=(+e.target.value).toFixed(2); render(); };
+$("reroll").onclick=()=>render();
+$("keyText").oninput=e=>{ state.keyText=e.target.value; render(); };
+$("keyColor").oninput=e=>{ state.keyColor=e.target.value; $("keyColorHex").value=e.target.value; render(); };
+$("keyColorHex").oninput=e=>{ const v=e.target.value.trim(); if(/^#?[0-9a-fA-F]{6}$/.test(v)){ state.keyColor=v[0]==="#"?v:"#"+v; $("keyColor").value=state.keyColor; render(); } };
+$("keyFont").onchange=e=>{ state.keyFont=e.target.value; render(); };
+
+buildGallery();
+render();
+</script>
+</body>
+</html>
