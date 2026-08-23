@@ -1,0 +1,84 @@
+{
+  "subtitle_default_style": {
+    "font": 0.045,
+    "color": "#ffffff",
+    "bg": "rgba(0,0,0,0.45)",
+    "align": "center",
+    "x": 0.5,
+    "y": 0.82,
+    "scale": 1,
+    "width": 0.88,
+    "fontFamily": ""
+  },
+  "srt_defaults": {
+    "target": 22,
+    "hardSplit": false,
+    "model_size": "small"
+  },
+  "fonts": [
+    {
+      "name": "默认（跟随系统）",
+      "css": ""
+    },
+    {
+      "name": "现代黑体 · 苹方/雅黑",
+      "css": "PingFang SC, Microsoft YaHei, Hiragino Sans GB, sans-serif"
+    },
+    {
+      "name": "思源黑体 · Noto Sans",
+      "css": "Source Han Sans SC, Noto Sans CJK SC, Microsoft YaHei, sans-serif"
+    },
+    {
+      "name": "黑体 · 思源等宽感",
+      "css": "SimHei, Heiti SC, Microsoft YaHei, sans-serif"
+    },
+    {
+      "name": "圆润 · 幼圆/圆体",
+      "css": "Yuanti SC, YouYuan, Microsoft YaHei, sans-serif"
+    },
+    {
+      "name": "楷体 · 书法",
+      "css": "KaiTi, STKaiti, SimSun, serif"
+    },
+    {
+      "name": "宋体 · 报刊",
+      "css": "SimSun, Songti SC, Georgia, serif"
+    },
+    {
+      "name": "仿宋 · 公文",
+      "css": "FangSong, STFangsong, SimSun, serif"
+    },
+    {
+      "name": "行楷 · 潇洒",
+      "css": "STXingkai, Xingkai SC, KaiTi, cursive"
+    },
+    {
+      "name": "隶书 · 古风",
+      "css": "LiSu, STLiti, KaiTi, cursive"
+    },
+    {
+      "name": "华文琥珀",
+      "css": "STHupo, STKaiti, cursive"
+    },
+    {
+      "name": "Georgia · 英文衬线",
+      "css": "Georgia, Times New Roman, serif"
+    },
+    {
+      "name": "Impact · 英文粗标题",
+      "css": "Impact, Arial Black, sans-serif"
+    },
+    {
+      "name": "Arial · 英文无衬线",
+      "css": "Arial, Helvetica Neue, sans-serif"
+    },
+    {
+      "name": "Verdana · 英文圆润",
+      "css": "Verdana, Geneva, sans-serif"
+    }
+  ],
+  "layout_defaults": {
+    "left_w": 248,
+    "right_w": 304
+  }
+}

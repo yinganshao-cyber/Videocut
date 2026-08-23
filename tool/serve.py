@@ -9,6 +9,7 @@ import sqlite3
 import shutil
 import threading
 import urllib.parse
+import asyncio
 
 # 用法: python serve.py [tool_root] [port]
 # 默认: tool_root = 本脚本所在目录(tool/), port = 8010
@@ -43,6 +44,9 @@ OUT_DIR = os.path.join(ROOT, "output")
 MEDIA_DIR = os.path.join(ROOT, "media")  # 历史遗留：早期按海报分目录存放（已弃用，仅保留用于清理旧数据）
 GEN_VIDEOS_DIR = os.path.join(os.path.dirname(ROOT), "generated_videos")  # 固定视频库：所有背景视频/音频统一存放，海报仅存引用
 PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8010
+
+# 进程内缓存 edge-tts 音色列表（播报 TTS 下拉用；首次请求时拉取，之后复用）
+_TTS_VOICES_CACHE = None
 
 # ===== 播报模式（broadcast）：与海报模式完全隔离 =====
 # 上传媒体落入 <仓库>/generated_videos/broadcast/（复用 /file?p= 预览，localhost-only）；
@@ -467,13 +471,64 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not os.path.isfile(fpath):
             self.send_error(404)
             return
-        self.send_response(200)
-        self.send_header("Content-Type", self.guess_type(fpath))
-        self.send_header("Content-Length", str(os.path.getsize(fpath)))
+        ctype = self.guess_type(fpath)
+        total = os.path.getsize(fpath)
+        # 支持 HTTP Range，否则浏览器无法在音频/视频里「拖动到中间位置再播放 / 快进」。
+        rng = self.headers.get("Range")
+        start, end = 0, total - 1
+        partial = False
+        if rng:
+            m = re.match(r"\s*bytes=(\d*)-(\d*)\s*", rng)
+            if m:
+                g1, g2 = m.group(1), m.group(2)
+                if g1:
+                    start = max(0, int(g1))
+                    end = total - 1 if not g2 else min(total - 1, int(g2))
+                elif g2:  # 后缀形式 bytes=-N
+                    start = max(0, total - int(g2))
+                    end = total - 1
+                if start <= end < total:
+                    partial = True
+        if partial:
+            if start > end:
+                self.send_error(416, "Range Not Satisfiable")
+                return
+            self.send_response(206)
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, total))
+            self.send_header("Content-Length", str(end - start + 1))
+        else:
+            self.send_response(200)
+            self.send_header("Content-Length", str(total))
+        self.send_header("Content-Type", ctype)
+        self.send_header("Accept-Ranges", "bytes")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        with open(fpath, "rb") as fh:
-            self.wfile.write(fh.read())
+        chunk = 1024 * 1024
+        try:
+            with open(fpath, "rb") as fh:
+                if partial:
+                    fh.seek(start)
+                    remaining = end - start + 1
+                    while remaining > 0:
+                        data = fh.read(min(chunk, remaining))
+                        if not data:
+                            break
+                        try:
+                            self.wfile.write(data)
+                        except (BrokenPipeError, ConnectionResetError):
+                            break
+                        remaining -= len(data)
+                else:
+                    while True:
+                        data = fh.read(chunk)
+                        if not data:
+                            break
+                        try:
+                            self.wfile.write(data)
+                        except (BrokenPipeError, ConnectionResetError):
+                            break
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -565,6 +620,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if p == "/api/broadcast/config":
             self._send_json(200, self._load_broadcast_config())
+            return
+        if p == "/api/broadcast/tts/voices":
+            self._broadcast_tts_voices()
             return
         super().do_GET()
 
@@ -845,6 +903,85 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         url = "/file?p=" + urllib.parse.quote(os.path.abspath(outp))
         self._send_json(200, {"ok": True, "url": url, "name": fname, "size": len(data), "kind": kind})
 
+    # ---- 播报 TTS：选音色 + 文案 -> 直接生成播报语音片段 ----
+
+    def _broadcast_tts_voices(self):
+        """GET /api/broadcast/tts/voices —— 返回可用中文播报音色（zh-*），供前端下拉选择。"""
+        global _TTS_VOICES_CACHE
+        if _TTS_VOICES_CACHE is not None:
+            self._send_json(200, {"ok": True, "voices": _TTS_VOICES_CACHE})
+            return
+        try:
+            import edge_tts
+        except Exception as e:
+            self._send_json(500, {"ok": False, "error": "edge_tts 不可用: " + str(e)})
+            return
+        try:
+            async def _list():
+                return await edge_tts.list_voices()
+            vs = asyncio.run(_list())
+        except Exception as e:
+            self._send_json(500, {"ok": False, "error": "获取音色列表失败: " + str(e)})
+            return
+        out = []
+        for v in vs:
+            sn = v.get("ShortName", "")
+            if not sn.startswith("zh-"):
+                continue  # 播报音色聚焦中文（含方言），其他语种不在下拉内
+            out.append({
+                "name": sn,
+                "gender": v.get("Gender", ""),
+                "locale": v.get("Locale", ""),
+            })
+        out.sort(key=lambda x: (x["locale"], x["name"]))
+        _TTS_VOICES_CACHE = out
+        self._send_json(200, {"ok": True, "voices": out})
+
+    def _broadcast_tts_gen(self, parsed):
+        """POST /api/broadcast/tts —— body={text,voice}，生成 mp3 落入广播媒体库，返回 {ok,url,name,size,kind,voice}。"""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except Exception:
+            body = {}
+        text = (body.get("text") or "").strip()
+        voice = (body.get("voice") or "").strip()
+        if not text:
+            self._send_json(400, {"ok": False, "error": "文案不能为空"})
+            return
+        if not voice:
+            self._send_json(400, {"ok": False, "error": "请选择播报音色"})
+            return
+        try:
+            import edge_tts
+        except Exception as e:
+            self._send_json(500, {"ok": False, "error": "edge_tts 不可用: " + str(e)})
+            return
+        self._broadcast_ensure_dirs()
+        import random
+        stamp = time.strftime("%Y%m%d%H%M%S")
+        rnd = "".join(random.choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(6))
+        fname = "%s_%s_voice.mp3" % (stamp, rnd)
+        outp = os.path.join(BROADCAST_MEDIA_DIR, fname)
+        try:
+            async def _gen():
+                comm = edge_tts.Communicate(text, voice)
+                await comm.save(outp)
+            asyncio.run(_gen())
+        except Exception as e:
+            self._send_json(500, {"ok": False, "error": "TTS 生成失败: " + str(e)})
+            return
+        if not os.path.isfile(outp):
+            self._send_json(500, {"ok": False, "error": "TTS 文件未生成"})
+            return
+        size = os.path.getsize(outp)
+        url = "/file?p=" + urllib.parse.quote(os.path.abspath(outp))
+        self._send_json(200, {"ok": True, "url": url, "name": fname, "size": size, "kind": "voice", "voice": voice})
+
     def _broadcast_put_project(self, parsed):
         qs = urllib.parse.parse_qs(parsed.query)
         name = (qs.get("name") or [""])[0]
@@ -1123,6 +1260,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         if p == "/api/broadcast/srt/gen":
             self._srt_gen(parsed)
+            return
+        if p == "/api/broadcast/tts":
+            self._broadcast_tts_gen(parsed)
             return
         # ---- 以下为海报模式原有上传逻辑（不改动） ----
         if p != "/api/media":

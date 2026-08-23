@@ -596,12 +596,13 @@
       pi++;
       // 残留链：仅末句，侧边竖排(旋转 dir*90° 静态)，下批旋转时淡出
       var nx = list[bi + 1];
-      var resAlpha = "1", enableEnd = total.toFixed(3);
+      // 残留链：末句侧边竖排；稳态 50% 透明（颜色半透明），下一批旋转进来时再淡出到 0
+      var resAlpha = "0.5", enableEnd = total.toFixed(3);
       if (nx) {
         var Pn = dazibaoFlowPlanExport(nx, nx.style.dazibao, bi + 1, W, H);
         var EnExpr = "min(1,max(0,(t-" + Pn.rotStart.toFixed(3) + ")/" + Pn.rotDur.toFixed(3) + "))";
         var EnEase = flowEaseExpr(EnExpr);
-        resAlpha = "min(1,max(0,1-1.25*(" + EnEase + ")))";
+        resAlpha = "0.5*min(1,max(0,1-1.25*(" + EnEase + ")))";
         enableEnd = (Pn.rotStart + Pn.rotDur).toFixed(3); // 持续到「下一批旋转结束」再交接，避免空窗
       }
       var lastTxt = P.parts[P.n - 1], lastGi = P.starts[P.n - 1] || 0;

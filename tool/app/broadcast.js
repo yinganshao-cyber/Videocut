@@ -163,7 +163,7 @@
     var drag = false;
     function move(e) {
       if (!drag) return;
-      var h = clamp(window.innerHeight - e.clientY - 2, 200, window.innerHeight - 240);
+      var h = clamp(window.innerHeight - e.clientY - 2, 200, Math.max(200, window.innerHeight * 0.5));
       tl.style.height = h + "px";
       div.classList.add("active");
       fitStage(); // 画布区高度随之变化，重新自适应
@@ -313,6 +313,92 @@
       });
     }).catch(function (e) { hideStatus(); toast((track === "voice" ? "语音" : "音乐") + "上传失败：" + e.message); });
   }
+  function urlDuration(url, kind) {
+    return new Promise(function (res) {
+      if (kind === "image") { res(5); return; }
+      var el = (kind === "audio" || kind === "voice") ? document.createElement("audio") : document.createElement("video");
+      el.preload = "metadata";
+      el.onloadedmetadata = function () { var d = el.duration && isFinite(el.duration) ? el.duration : 5; res(d); };
+      el.onerror = function () { res(5); };
+      el.src = url;
+    });
+  }
+  function addVoiceFromUrl(url, label) {
+    showStatus("生成语音…");
+    return urlDuration(url, "voice").then(function (dur) {
+      var clip = {
+        id: uid(), track: "voice", kind: "voice", src: url, label: label || "AI 配音",
+        start: 0, end: dur, effectIn: "fade", effectOut: "fade"
+      };
+      placeAt("voice", clip);
+      hideStatus(); toast("已生成播报语音片段");
+      renderAll(); scheduleAutoSave();
+    }).catch(function (e) { hideStatus(); toast("生成语音失败：" + e.message); });
+  }
+  function setupTtsPanel() {
+    if (!$("genTtsPanel")) return;
+    // 折叠
+    var head = $("ttsHead"), body = $("ttsBody");
+    if (head && body) head.onclick = function () {
+      var open = !body.classList.contains("hidden");
+      body.classList.toggle("hidden", open);
+      head.classList.toggle("folded", open);
+    };
+    // 拉取可用音色（失败则回退到已知 8 个）
+    var sel = $("ttsVoice");
+    function fillFallback() {
+      var F = [
+        ["zh-CN-XiaoxiaoNeural", "女（温柔）"], ["zh-CN-XiaoyiNeural", "女（活泼）"],
+        ["zh-CN-YunxiNeural", "男（年轻）"], ["zh-CN-YunjianNeural", "男"],
+        ["zh-CN-YunxiaNeural", "男"], ["zh-CN-YunyangNeural", "男（新闻）"],
+        ["zh-CN-liaoning-XiaobeiNeural", "女（辽宁）"], ["zh-CN-shaanxi-XiaoniNeural", "女（陕西）"]
+      ];
+      if (!sel) return;
+      sel.innerHTML = "";
+      F.forEach(function (p) {
+        var o = document.createElement("option"); o.value = p[0];
+        o.textContent = p[0] + "（" + p[1] + "）"; sel.appendChild(o);
+      });
+    }
+    if (sel) {
+      fetch("/api/broadcast/tts/voices").then(function (r) { return r.json(); }).then(function (j) {
+        if (!j.ok || !j.voices || !j.voices.length) { fillFallback(); return; }
+        sel.innerHTML = "";
+        j.voices.forEach(function (v) {
+          var o = document.createElement("option"); o.value = v.name;
+          var g = v.gender === "Female" ? "女" : (v.gender === "Male" ? "男" : "");
+          o.textContent = v.name + (g ? "（" + g + "）" : "");
+          sel.appendChild(o);
+        });
+      }).catch(function () { fillFallback(); });
+    }
+    // 生成
+    var run = $("ttsRun");
+    if (run) run.onclick = function () {
+      var voice = sel ? sel.value : "";
+      var txt = $("ttsText") ? $("ttsText").value.trim() : "";
+      if (!voice) { toast("请先选择播报音色"); return; }
+      if (!txt) { toast("请输入要配音的文案"); return; }
+      var prog = $("ttsProg"), tip = $("ttsTip");
+      if (prog) prog.classList.remove("hidden");
+      if (tip) tip.textContent = "";
+      fetch("/api/broadcast/tts", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: txt, voice: voice })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (prog) prog.classList.add("hidden");
+        if (!j.ok) { if (tip) tip.textContent = "生成失败：" + (j.error || "未知错误"); toast("生成失败"); return; }
+        var label = (sel && sel.selectedIndex >= 0) ? sel.options[sel.selectedIndex].textContent : voice;
+        addVoiceFromUrl(j.url, label);
+        if ($("ttsText")) $("ttsText").value = "";
+        if (tip) tip.textContent = "已生成并加入播报语音轨 ✓";
+      }).catch(function (e) {
+        if (prog) prog.classList.add("hidden");
+        if (tip) tip.textContent = "生成失败：" + e.message; toast("生成失败");
+      });
+    };
+  }
+
   /* 字幕可选字体（常见好看的字体，带跨平台 fallback 链；英文在前、中文随后） */
   function _defaultFontOptions() {
     return [
@@ -478,6 +564,15 @@
     updatePlayheadUI(); renderCanvasAt(S.playhead);
   }
   rulerEl.addEventListener("mousedown", function (e) { seekFromEvent(e); var mv = function (ev) { seekFromEvent(ev); }; var up = function () { document.removeEventListener("mousemove", mv); document.removeEventListener("mouseup", up); }; document.addEventListener("mousemove", mv); document.addEventListener("mouseup", up); });
+  // 播放头本身可拖拽（.hit / .knob 已设 pointer-events:auto，事件冒泡到 playheadEl）
+  playheadEl.addEventListener("mousedown", function (e) {
+    e.preventDefault(); e.stopPropagation();
+    document.body.style.cursor = "col-resize";
+    seekFromEvent(e);
+    var mv = function (ev) { seekFromEvent(ev); };
+    var up = function () { document.removeEventListener("mousemove", mv); document.removeEventListener("mouseup", up); document.body.style.cursor = ""; };
+    document.addEventListener("mousemove", mv); document.addEventListener("mouseup", up);
+  });
   tracksEl.addEventListener("mousedown", function (e) {
     if (!(e.target.classList.contains("track") || e.target === tracksEl)) return;
     if (e.button !== 0) return;
@@ -586,11 +681,31 @@
       canvasHint.style.display = "none"; stage.classList.remove("empty");
       if (vclip.kind === "video") {
         baseImage.style.display = "none"; baseVideo.style.display = "block";
-        if (curBaseSrc !== vclip.src) { baseVideo.src = vclip.src; baseVideo.load(); curBaseSrc = vclip.src; }
+        var voff = t - vclip.start; if (!(voff >= 0)) voff = 0;
+        var vSrcChanged = (curBaseSrc !== vclip.src);
+        if (vSrcChanged) {
+          if (baseVideo._onReady) { try { baseVideo.removeEventListener("loadedmetadata", baseVideo._onReady); } catch (e) {} }
+          curBaseSrc = vclip.src;
+          baseVideo._want = voff;
+          baseVideo.src = vclip.src; baseVideo.load();
+          baseVideo._onReady = function () {
+            try { if (isFinite(baseVideo._want)) baseVideo.currentTime = baseVideo._want; } catch (e) {}
+            baseVideo._want = null;
+            if (S.playing) baseVideo.play().catch(function () {});
+          };
+          baseVideo.addEventListener("loadedmetadata", baseVideo._onReady);
+        }
         if (S.playing) {
-          if (baseVideo.paused) baseVideo.play().catch(function () {});
-          var off = t - vclip.start;
-          if (Math.abs((baseVideo.currentTime || 0) - off) > 0.3) { try { baseVideo.currentTime = off; } catch (_) {} }
+          if (!vSrcChanged) {
+            if (baseVideo.paused) {
+              if (baseVideo.readyState >= 1) {
+                baseVideo.play().catch(function () {});
+                try { if (isFinite(voff)) baseVideo.currentTime = voff; } catch (e) {}
+              }
+            } else if (Math.abs((baseVideo.currentTime || 0) - voff) > 0.4) {
+              try { baseVideo.currentTime = voff; } catch (e) {}
+            }
+          }
         } else if (!baseVideo.paused) baseVideo.pause();
         applyEffect(baseVideo, vclip, t, SW, SH);
       } else {
@@ -615,15 +730,35 @@
   }
   function syncAudioTrack(el, track, t) {
     var c = activeClip(track, t);
-    if (c) {
-      if (el._src !== c.src) { el.src = c.src; el.load(); el._src = c.src; }
-      if (S.playing) {
-        if (el.paused) el.play().catch(function () {});
-        var off = t - c.start;
-        if (Math.abs((el.currentTime || 0) - off) > 0.3) { try { el.currentTime = off; } catch (_) {} }
-      } else if (!el.paused) el.pause();
+    if (!c) { if (!el.paused) el.pause(); return; }
+    var off = t - c.start; if (!(off >= 0)) off = 0;
+    var srcChanged = (el._src !== c.src);
+    if (srcChanged) {
+      if (el._onReady) { try { el.removeEventListener("loadedmetadata", el._onReady); } catch (e) {} }
+      el._src = c.src;
+      el._want = off;
+      el.src = c.src; el.load();
+      // 等元数据就绪后再统一 seek+play，避免「未可定位就 play→seek 打断 play」导致永不发声
+      el._onReady = function () {
+        try { if (isFinite(el._want)) el.currentTime = el._want; } catch (e) {}
+        el._want = null;
+        if (S.playing) el.play().catch(function () {});
+      };
+      el.addEventListener("loadedmetadata", el._onReady);
+    }
+    if (S.playing) {
+      if (srcChanged) return; // 交给 loadedmetadata 处理
+      if (el.paused) {
+        if (el.readyState >= 1) { // 已可定位才 play+seek，否则交 onReady
+          el.play().catch(function () {});
+          try { if (isFinite(off)) el.currentTime = off; } catch (e) {}
+        }
+      } else if (Math.abs((el.currentTime || 0) - off) > 0.4) {
+        try { el.currentTime = off; } catch (e) {} // 仅校正大漂移，避免每帧 seek
+      }
     } else {
       if (!el.paused) el.pause();
+      else if (el._src === c.src && el.readyState >= 1) { try { if (isFinite(off)) el.currentTime = off; } catch (e) {} } // 暂停时同步定位，确保续播位置正确
     }
   }
   function renderSubtitle(t) {
@@ -915,7 +1050,8 @@
     var seg = makeDzSeg(c, dz, P.parts[P.n - 1], P.starts[P.n - 1] || 0, hl, P.segFs[P.n - 1]);
     seg.style.left = P.sideX + "px"; seg.style.top = P.sideY + "px";
     seg.style.transform = "translate(-50%,-50%) rotate(" + (P.dir * 90) + "deg) scale(" + P.sideScale + ")";
-    seg.style.opacity = alpha;
+    // 最后一句留在屏幕上（侧边残影）时，整体 50% 透明（颜色变半透明），下一批旋转进来时再淡出到 0
+    seg.style.opacity = (alpha * 0.5).toFixed(3);
     layer.appendChild(seg);
   }
   function renderDazibao(t, c, dz) {
@@ -1235,22 +1371,45 @@
       h += '<div class="row two"><div><label>出现时长(秒) <span class="mini" id="bInDurV">' + ((primary.effectInDur != null ? primary.effectInDur : 0.5).toFixed(2)) + '</span></label><input type="number" id="bInDur" step="0.05" min="0.05" max="5" value="' + (primary.effectInDur != null ? primary.effectInDur : 0.5).toFixed(2) + '" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"></div><div><label>退出时长(秒) <span class="mini" id="bOutDurV">' + ((primary.effectOutDur != null ? primary.effectOutDur : 0.5).toFixed(2)) + '</span></label><input type="number" id="bOutDur" step="0.05" min="0.05" max="5" value="' + (primary.effectOutDur != null ? primary.effectOutDur : 0.5).toFixed(2) + '" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"></div></div>';
       h += '<div class="row"><label>整体平移起止时间（秒）</label><div class="two"><input type="number" id="bShift" step="0.1" value="0.5" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"><button class="btn-ghost sm" id="bShiftPrev">◀ 前移</button><button class="btn-ghost sm" id="bShiftNext">后移 ▶</button></div></div>';
       if (hasMixedKind(list)) h += '<div class="mini" style="margin:-6px 0 8px;color:var(--muted-2)">本批含视频与图片混合类型，以上参数对两者均生效。</div>';
-    } else if (tk === "subtitle") {
-      var st = primary.style || (primary.style = {});
-      h += '<div class="row"><label>字号（占画面高度比） <span class="mini" id="bFontV">' + ((st.font || 0.045).toFixed(3)) + '</span></label><input type="range" id="bFont" min="0.02" max="0.1" step="0.001" value="' + (st.font || 0.045) + '"></div>';
-      h += '<div class="row two"><div><label>字体颜色</label><input type="color" id="bColor" value="' + (st.color || "#ffffff") + '"></div><div><label>背景(仅预览)</label><input type="text" id="bBg" value="' + (st.bg || "rgba(0,0,0,0.45)") + '"></div></div>';
-      h += '<div class="row two"><div style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="bBold"' + (st.bold ? " checked" : "") + ' style="width:auto"><label style="margin:0">加粗</label></div><div style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="bItalic"' + (st.italic ? " checked" : "") + ' style="width:auto"><label style="margin:0">斜体</label></div></div>';
-      h += '<div class="row two"><div><label>描边宽度 <span class="mini" id="bOutlineV">' + (st.outline != null ? st.outline : 2) + '</span></label><input type="range" id="bOutline" min="0" max="8" step="0.5" value="' + (st.outline != null ? st.outline : 2) + '></div><div><label>描边颜色</label><input type="color" id="bOutlineColor" value="' + (st.outlineColor || "#000000") + '"></div></div>';
-      h += '<div class="row two"><div><label>阴影模糊 <span class="mini" id="bShadowV">' + (st.shadow != null ? st.shadow : 0) + '</span></label><input type="range" id="bShadow" min="0" max="12" step="0.5" value="' + (st.shadow != null ? st.shadow : 0) + '></div><div><label>阴影颜色</label><input type="color" id="bShadowColor" value="' + (st.shadowColor || "#000000") + '"></div></div>';
-      h += '<div class="row"><label>字体</label><select id="bFontFamily">' + subFontOptions().map(function (f) { return '<option value="' + escAttr(f.css) + '"' + (st.fontFamily === f.css ? " selected" : "") + '>' + escHtml(f.name) + '</option>'; }).join("") + '</select></div>';
-      h += '<div class="row"><label>对齐</label><select id="bAlign"><option value="left"' + ((st.align === "left") ? " selected" : "") + '>左</option><option value="center"' + ((st.align !== "left" && st.align !== "right") ? " selected" : "") + '>中</option><option value="right"' + ((st.align === "right") ? " selected" : "") + '>右</option></select></div>';
-      h += '<div class="row"><label>字体缩放 <span class="mini" id="bScaleV">' + (st.scale || 1).toFixed(2) + '</span></label><input type="range" id="bScale" min="0.4" max="3" step="0.05" value="' + (st.scale || 1) + '"></div>';
-      h += '<div class="row"><label>宽度（占画面宽比） <span class="mini" id="bWidthV">' + ((st.width != null ? st.width : 0.88) * 100).toFixed(0) + '%</span></label><input type="range" id="bWidth" min="0.2" max="1" step="0.01" value="' + (st.width != null ? st.width : 0.88) + '"></div>';
-      h += '<div class="row"><label>水平位置 <span class="mini" id="bXV">' + (st.x != null ? st.x : 0.5).toFixed(2) + '</span></label><input type="range" id="bX" min="0.05" max="0.95" step="0.01" value="' + (st.x != null ? st.x : 0.5) + '></div>';
-      h += '<div class="row"><label>垂直位置 <span class="mini" id="bYV">' + (st.y != null ? st.y : 0.82).toFixed(2) + '</span></label><input type="range" id="bY" min="0.05" max="0.95" step="0.01" value="' + (st.y != null ? st.y : 0.82) + '></div>';
-      if (list.some(function (c) { return c.style && c.style.dazibao && c.style.dazibao.enabled; }))
-        h += '<div class="mini" style="margin:-6px 0 8px;color:var(--muted-2)">部分字幕已开启大字报模式，普通样式项对其不生效（由大字报接管）。</div>';
-    } else {
+      } else if (tk === "subtitle") {
+        var st = primary.style || (primary.style = {});
+        var numStyle = "width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px";
+        h += '<div class="row"><label>字号（占画面高度比） <span class="mini" id="bFontV">' + ((st.font || 0.045).toFixed(3)) + '</span></label><input type="range" id="bFont" min="0.02" max="0.1" step="0.001" value="' + (st.font || 0.045) + '"></div>';
+        h += '<div class="row two"><div><label>字体颜色</label><input type="color" id="bColor" value="' + (st.color || "#ffffff") + '"></div><div><label>背景(仅预览)</label><input type="text" id="bBg" value="' + (st.bg || "rgba(0,0,0,0.45)") + '"></div></div>';
+        h += '<div class="row two"><div style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="bBold"' + (st.bold ? " checked" : "") + ' style="width:auto"><label style="margin:0">加粗</label></div><div style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="bItalic"' + (st.italic ? " checked" : "") + ' style="width:auto"><label style="margin:0">斜体</label></div></div>';
+        h += '<div class="row two"><div><label>描边宽度 <span class="mini" id="bOutlineV">' + (st.outline != null ? st.outline : 2) + '</span></label><input type="range" id="bOutline" min="0" max="8" step="0.5" value="' + (st.outline != null ? st.outline : 2) + '></div><div><label>描边颜色</label><input type="color" id="bOutlineColor" value="' + (st.outlineColor || "#000000") + '"></div></div>';
+        h += '<div class="row two"><div><label>阴影模糊 <span class="mini" id="bShadowV">' + (st.shadow != null ? st.shadow : 0) + '</span></label><input type="range" id="bShadow" min="0" max="12" step="0.5" value="' + (st.shadow != null ? st.shadow : 0) + '></div><div><label>阴影颜色</label><input type="color" id="bShadowColor" value="' + (st.shadowColor || "#000000") + '"></div></div>';
+        h += '<div class="row"><label>字体</label><select id="bFontFamily">' + subFontOptions().map(function (f) { return '<option value="' + escAttr(f.css) + '"' + (st.fontFamily === f.css ? " selected" : "") + '>' + escHtml(f.name) + '</option>'; }).join("") + '</select></div>';
+        h += '<div class="row"><label>对齐</label><select id="bAlign"><option value="left"' + ((st.align === "left") ? " selected" : "") + '>左</option><option value="center"' + ((st.align !== "left" && st.align !== "right") ? " selected" : "") + '>中</option><option value="right"' + ((st.align === "right") ? " selected" : "") + '>右</option></select></div>';
+        h += '<div class="row"><label>字体缩放 <span class="mini" id="bScaleV">' + (st.scale || 1).toFixed(2) + '</span></label><input type="range" id="bScale" min="0.4" max="3" step="0.05" value="' + (st.scale || 1) + '"></div>';
+        h += '<div class="row"><label>宽度（占画面宽比） <span class="mini" id="bWidthV">' + ((st.width != null ? st.width : 0.88) * 100).toFixed(0) + '%</span></label><input type="range" id="bWidth" min="0.2" max="1" step="0.01" value="' + (st.width != null ? st.width : 0.88) + '"></div>';
+        h += '<div class="row"><label>水平位置 <span class="mini" id="bXV">' + (st.x != null ? st.x : 0.5).toFixed(2) + '</span></label><input type="range" id="bX" min="0.05" max="0.95" step="0.01" value="' + (st.x != null ? st.x : 0.5) + '></div>';
+        h += '<div class="row"><label>垂直位置 <span class="mini" id="bYV">' + (st.y != null ? st.y : 0.82).toFixed(2) + '</span></label><input type="range" id="bY" min="0.05" max="0.95" step="0.01" value="' + (st.y != null ? st.y : 0.82) + '></div>';
+        // 出现/退出效果 + 时长（动态流字幕被「逐句跳出 + 转场甩边」接管，对其不生效）
+        h += '<div class="row two"><div><label>出现效果</label><select id="bIn">' + effectOpts(primary.effectIn) + '</select></div><div><label>退出效果</label><select id="bOut">' + effectOpts(primary.effectOut) + '</select></div></div>';
+        h += '<div class="row two"><div><label>出现时长(秒) <span class="mini" id="bInDurV">' + ((primary.effectInDur != null ? primary.effectInDur : 0.5).toFixed(2)) + '</span></label><input type="number" id="bInDur" step="0.05" min="0.05" max="5" value="' + (primary.effectInDur != null ? primary.effectInDur : 0.5).toFixed(2) + '" style="' + numStyle + '"></div><div><label>退出时长(秒) <span class="mini" id="bOutDurV">' + ((primary.effectOutDur != null ? primary.effectOutDur : 0.5).toFixed(2)) + '</span></label><input type="number" id="bOutDur" step="0.05" min="0.05" max="5" value="' + (primary.effectOutDur != null ? primary.effectOutDur : 0.5).toFixed(2) + '" style="' + numStyle + '"></div></div>';
+        // 起止时间平移
+        h += '<div class="row"><label>整体平移起止时间（秒）</label><div class="two"><input type="number" id="bShift" step="0.1" value="0.5" style="' + numStyle + '"><button class="btn-ghost sm" id="bShiftPrev">◀ 前移</button><button class="btn-ghost sm" id="bShiftNext">后移 ▶</button></div></div>';
+        // 大字报 / 动态流 批量
+        var anyDz = list.some(function (c) { return c.style && c.style.dazibao && c.style.dazibao.enabled; });
+        var anyFlow = list.some(function (c) { return isFlowClip(c); });
+        var dz0 = (primary.style && primary.style.dazibao) ? primary.style.dazibao : defaultDazibao();
+        var fl0 = dz0.flow || defaultDazibaoFlow();
+        var DZ_TPLS = [["A", "描边高亮"], ["B", "色块衬底"], ["C", "渐变光晕"], ["D", "贴纸描边"], ["neon", "霓虹故障"], ["gold", "烫金立体"], ["block", "撞色色块"], ["marker", "涂鸦手绘"], ["magazine", "杂志拼贴"], ["rainbow", "彩虹能量"]];
+        h += '<div style="margin-top:12px;border-top:1px dashed var(--line);padding-top:10px">';
+        h += '<div class="row between" style="display:flex;align-items:center;justify-content:space-between"><span style="font-size:13px;font-weight:600">大字报模式（批量）</span><input type="checkbox" id="bDz"' + (anyDz ? " checked" : "") + ' style="width:auto"></div>';
+        h += '<div class="row"><label>分成几段 <span class="mini" id="bDzSegV">' + dz0.segments + '</span></label><input type="range" id="bDzSeg" min="1" max="5" step="1" value="' + dz0.segments + '"></div>';
+        h += '<div class="row"><label>随机强度 <span class="mini" id="bDzRandV">' + (+dz0.randomStrength).toFixed(2) + '</span></label><input type="range" id="bDzRand" min="0" max="1" step="0.05" value="' + dz0.randomStrength + '"></div>';
+        h += '<div class="row"><label>重点词</label><input type="text" id="bDzKey" value="' + escAttr(dz0.keyText || "") + '"></div>';
+        h += '<div class="row two"><div><label>重点颜色</label><input type="color" id="bDzColor" value="' + (dz0.keyColor || "#FFD23F").slice(0, 7) + '"></div><div><label>重点字体</label><select id="bDzFont">' + subFontOptions().map(function (f) { return '<option value="' + escAttr(f.css) + '"' + (dz0.keyFont === f.css ? " selected" : "") + '>' + escHtml(f.name) + '</option>'; }).join("") + '</select></div></div>';
+        h += '<div class="row"><label>背景框模板</label><select id="bDzTpl">' + DZ_TPLS.map(function (o) { return '<option value="' + o[0] + '"' + (dz0.template === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("") + '</select></div>';
+        h += '<div class="row"><label>主色（霓虹/烫金/撞色/涂鸦/彩虹可用）</label><input type="color" id="bDzAccent" value="' + ((dz0.accent && dz0.accent.slice(0, 7)) || "#00F0FF") + '"></div>';
+        h += '<div class="row between" style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;border-top:1px dashed var(--line);padding-top:10px"><span style="font-size:13px;font-weight:600">动态流（批量）</span><input type="checkbox" id="bDzFlow"' + (anyFlow ? " checked" : "") + ' style="width:auto"></div>';
+        h += '<div class="row two"><div><label>转场时长(秒) <span class="mini" id="bDzFRotV">' + (+fl0.rotDur).toFixed(2) + '</span></label><input type="range" id="bDzFRot" min="0.2" max="1.5" step="0.05" value="' + fl0.rotDur + '"></div><div><label>字号缩放 <span class="mini" id="bDzFScaleV">' + (+fl0.fontScale).toFixed(2) + '</span></label><input type="range" id="bDzFScale" min="0.6" max="1.6" step="0.05" value="' + fl0.fontScale + '"></div></div>';
+        h += '<div class="row two"><div><label>底部基线 <span class="mini" id="bDzFBaseV">' + (+fl0.baseY).toFixed(2) + '</span></label><input type="range" id="bDzFBase" min="0.4" max="0.9" step="0.01" value="' + fl0.baseY + '"></div><div><label>行距 <span class="mini" id="bDzFGapV">' + (+fl0.lineGap).toFixed(2) + '</span></label><input type="range" id="bDzFGap" min="1.1" max="2" step="0.02" value="' + fl0.lineGap + '"></div></div>';
+        h += '</div>';
+        if (anyDz) h += '<div class="mini" style="margin-top:6px;color:var(--muted-2)">已开启大字报的片段：普通样式项（字号/颜色/描边/阴影/对齐/缩放/宽度/位置）由其接管，不生效；请用上方「大字报模式（批量）」调整。</div>';
+      } else {
       h += '<div class="empty-tip">音频 / 配音片段无位置与样式参数，仅支持批量删除与整体平移起止时间。</div>';
       h += '<div class="row"><label>整体平移起止时间（秒）</label><div class="two"><input type="number" id="bShift" step="0.1" value="0.5" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"><button class="btn-ghost sm" id="bShiftPrev">◀ 前移</button><button class="btn-ghost sm" id="bShiftNext">后移 ▶</button></div></div>';
     }
@@ -1303,6 +1462,31 @@
       var bWidth = $("bWidth"); if (bWidth) bWidth.oninput = function () { var v = parseFloat(bWidth.value); if ($("bWidthV")) $("bWidthV").textContent = (v * 100).toFixed(0) + "%"; list.forEach(function (c) { if (c.track === "subtitle") styleFor(c).width = v; }); renderSubtitle(S.playhead); scheduleAutoSave(); };
       var bX = $("bX"); if (bX) bX.oninput = function () { var v = parseFloat(bX.value); if ($("bXV")) $("bXV").textContent = v.toFixed(2); list.forEach(function (c) { if (c.track === "subtitle") styleFor(c).x = v; }); renderSubtitle(S.playhead); scheduleAutoSave(); };
       var bY = $("bY"); if (bY) bY.oninput = function () { var v = parseFloat(bY.value); if ($("bYV")) $("bYV").textContent = v.toFixed(2); list.forEach(function (c) { if (c.track === "subtitle") styleFor(c).y = v; }); renderSubtitle(S.playhead); scheduleAutoSave(); };
+      // 出现/退出效果 + 时长（动态流字幕被「逐句跳出 + 转场甩边」接管，对其不生效）
+      var bIn = $("bIn"); if (bIn) bIn.onchange = function () { list.forEach(function (c) { if (c.track === "subtitle") c.effectIn = bIn.value; }); };
+      var bOut = $("bOut"); if (bOut) bOut.onchange = function () { list.forEach(function (c) { if (c.track === "subtitle") c.effectOut = bOut.value; }); };
+      var bInDur = $("bInDur"); if (bInDur) bInDur.onchange = function () { var v = clamp(parseFloat(bInDur.value) || 0.5, 0.05, 5); list.forEach(function (c) { if (c.track === "subtitle") c.effectInDur = v; }); renderSubtitle(S.playhead); scheduleAutoSave(); };
+      var bOutDur = $("bOutDur"); if (bOutDur) bOutDur.onchange = function () { var v = clamp(parseFloat(bOutDur.value) || 0.5, 0.05, 5); list.forEach(function (c) { if (c.track === "subtitle") c.effectOutDur = v; }); renderSubtitle(S.playhead); scheduleAutoSave(); };
+      // 大字报 / 动态流 批量
+      function dzFor(c) { if (!c.style) c.style = {}; if (!c.style.dazibao) c.style.dazibao = defaultDazibao(); return c.style.dazibao; }
+      function flowFor(c) { var dz = dzFor(c); if (!dz.flow) dz.flow = defaultDazibaoFlow(); return dz.flow; }
+      function applyDz(fn) { list.forEach(function (c) { if (c.track === "subtitle") fn(dzFor(c)); }); renderSubtitle(S.playhead); scheduleAutoSave(); }
+      function applyFlow(fn) { list.forEach(function (c) { if (c.track === "subtitle") fn(flowFor(c)); }); renderSubtitle(S.playhead); scheduleAutoSave(); }
+      var bDz = $("bDz"); if (bDz) bDz.onchange = function () { applyDz(function (dz) { dz.enabled = bDz.checked; }); };
+      var bDzSeg = $("bDzSeg"); if (bDzSeg) bDzSeg.oninput = function () { var v = parseInt(bDzSeg.value, 10) || 1; if ($("bDzSegV")) $("bDzSegV").textContent = v; applyDz(function (dz) { dz.segments = v; }); };
+      var bDzRand = $("bDzRand"); if (bDzRand) bDzRand.oninput = function () { var v = parseFloat(bDzRand.value); if ($("bDzRandV")) $("bDzRandV").textContent = v.toFixed(2); applyDz(function (dz) { dz.randomStrength = v; }); };
+      var bDzKey = $("bDzKey"); if (bDzKey) bDzKey.oninput = function () { applyDz(function (dz) { dz.keyText = bDzKey.value; }); };
+      var bDzColor = $("bDzColor"); if (bDzColor) bDzColor.oninput = function () { applyDz(function (dz) { dz.keyColor = bDzColor.value; }); };
+      var bDzFont = $("bDzFont"); if (bDzFont) bDzFont.onchange = function () { applyDz(function (dz) { dz.keyFont = bDzFont.value; }); };
+      var bDzTpl = $("bDzTpl"); if (bDzTpl) bDzTpl.onchange = function () { applyDz(function (dz) { dz.template = bDzTpl.value; }); };
+      var bDzAccent = $("bDzAccent"); if (bDzAccent) bDzAccent.oninput = function () { applyDz(function (dz) { dz.accent = bDzAccent.value; }); };
+      var bDzFlow = $("bDzFlow"); if (bDzFlow) bDzFlow.onchange = function () { applyFlow(function (fl) { fl.enabled = bDzFlow.checked; }); scheduleAutoSave(); };
+      function bindFlowNum(id, key, dg) {
+        var el = $(id); if (!el) return;
+        el.oninput = function () { var v = parseFloat(el.value); var vEl = $(id + "V"); if (vEl) vEl.textContent = v.toFixed(dg); applyFlow(function (fl) { fl[key] = v; }); };
+      }
+      bindFlowNum("bDzFRot", "rotDur", 2); bindFlowNum("bDzFScale", "fontScale", 2);
+      bindFlowNum("bDzFBase", "baseY", 2); bindFlowNum("bDzFGap", "lineGap", 2);
     }
   }
 
@@ -1596,6 +1780,7 @@
     window.addEventListener("resize", fitStage);
     requestAnimationFrame(tick);
     appReady = true; // 初始化完成，允许自动保存
+    setupTtsPanel();   // AI 配音生成面板（拉取音色列表 + 生成按钮）
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
