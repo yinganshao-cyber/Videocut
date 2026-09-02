@@ -14,19 +14,53 @@
       var m = e.data || {};
       if (m.type === "READY") { ready = true; return; }
       if (m.type === "ERROR") { console.error("ffmpeg 初始化失败:", m.error); return; }
-      if (m.type === "LOG") { try { if (pendingProgress) pendingProgress(m.ratio); } catch (_) {} return; }
+      if (m.type === "LOG" || m.type === "PROGRESS") { try { if (pendingProgress) pendingProgress(m.ratio); } catch (_) {} return; }
       var p = pending.get(m.id); if (!p) return;
       pending.delete(m.id);
+      if (p.mon) clearInterval(p.mon);
       if (m.ok) p.resolve(m.result); else p.reject(new Error(m.error || "ffmpeg 错误"));
     };
+    // worker 异常/被终止（如 OOM 崩溃）→ 重置单例，下次调用自动重建，避免永久卡死
+    worker.onerror = function (e) { console.error("ffmpeg worker 异常，将重建:", (e && e.message) || e); worker = null; ready = false; };
     return worker;
   }
   function callCore(type, data, transfer) {
     var w = ensureWorker();
     return new Promise(function (resolve, reject) {
       var id = ++msgId; pending.set(id, { resolve: resolve, reject: reject });
-      if (transfer && transfer.length) w.postMessage({ id: id, type: type, data: data }, transfer);
-      else w.postMessage({ id: id, type: type, data: data });
+      try {
+        if (transfer && transfer.length) w.postMessage({ id: id, type: type, data: data }, transfer);
+        else w.postMessage({ id: id, type: type, data: data });
+      } catch (err) {
+        pending.delete(id);
+        worker = null; ready = false; // 发送失败说明 worker 已死，重建
+        reject(err);
+      }
+    });
+  }
+  // 带「卡死检测」的 EXEC：若超过阈值无任何日志/进度回调，判定 ffmpeg 编码卡死并主动终止，
+  // 避免 UI 永久卡在「合成（含字幕）」。
+  function callExec(args, onStatus) {
+    var w = ensureWorker();
+    return new Promise(function (resolve, reject) {
+      var id = ++msgId;
+      var last = Date.now();
+      var graceDone = false;
+      var mon = setInterval(function () {
+        var p = pending.get(id); if (!p) { clearInterval(mon); return; }
+        var idle = Date.now() - last;
+        if (!graceDone && idle > 30000) graceDone = true;            // 输入/初始化宽限 30s
+        if (graceDone && idle > 180000) {                            // 之后 180s 无任何活动 → 卡死
+          pending.delete(id);
+          worker = null; ready = false;                             // 重建 worker
+          clearInterval(mon);
+          reject(new Error("导出超时：ffmpeg 编码无响应（可能分辨率/时长过大或内存不足）。已自动终止，请缩短时长或降低分辨率后重试；或直接导出不含字幕的纯净版。"));
+        }
+      }, 5000);
+      pending.set(id, { resolve: resolve, reject: reject, mon: mon });
+      pendingProgress = function (r) { last = Date.now(); if (onStatus && r > 0 && r < 1) onStatus("进度 " + Math.round(r * 100) + "%"); };
+      try { w.postMessage({ id: id, type: "EXEC", data: { args: args } }); }
+      catch (err) { pending.delete(id); clearInterval(mon); worker = null; ready = false; reject(err); }
     });
   }
   function ensureFFmpeg() {
@@ -876,8 +910,7 @@
           args.push("-movflags", "+faststart", "out.mp4");
 
           onStatus((withSub && hasSub && fontOk ? "合成（含字幕）" : "合成视频") + "…");
-          pendingProgress = function (r) { if (r > 0 && r < 1) onStatus("进度 " + Math.round(r * 100) + "%"); };
-          return callCore("EXEC", { args: args }).then(function (res) {
+          return callExec(args, onStatus).then(function (res) {
             pendingProgress = null;
             if (res.ret !== 0) throw new Error("retry");
             return callCore("READ_FILE", { path: "out.mp4" });
