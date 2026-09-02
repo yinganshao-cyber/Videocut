@@ -1393,6 +1393,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 for fn in os.listdir(font_dir):
                     if fn in FULL_DUPES:
                         continue
+                    if not fn.lower().endswith((".ttf", ".otf", ".ttc")):
+                        continue
                     src = os.path.join(font_dir, fn)
                     if os.path.isfile(src):
                         try:
