@@ -1350,6 +1350,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         acodec = req.get("acodec") or ["-an"]
         out_flags = req.get("outFlags") or ["-movflags", "+faststart"]
         fonts = req.get("fonts") or []
+        subtitles_ass = req.get("subtitles_ass") or ""
 
         if not inputs or not filt:
             self._send_json(400, {"ok": False, "error": "缺少 inputs 或 filter_complex"})
@@ -1375,15 +1376,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         font_dir = os.path.join(os.path.dirname(ROOT), "tool", "fonts")
         tmp = tempfile.mkdtemp(prefix="bc_export_")
         try:
-            # 字体：复制到 ffmpeg 工作目录，filter 中 fontfile=font_<name> 即相对解析
-            for fname in fonts:
-                base = os.path.basename(str(fname))
-                src = os.path.join(font_dir, base)
-                if os.path.isfile(src):
-                    try:
-                        shutil.copy(src, os.path.join(tmp, "font_" + base))
-                    except OSError:
-                        pass
+            # 字幕：服务端用 libass 烧录 ASS（支持文字旋转 \frz，样式与预览一致）。
+            # 注意必须用相对路径（sub.ass / fonts），避免 Windows 盘符冒号 C: 被 ffmpeg filter 解析器误判为选项分隔符。
+            if subtitles_ass:
+                with open(os.path.join(tmp, "sub.ass"), "w", encoding="utf-8") as f:
+                    f.write(subtitles_ass)
+                # 必须以 ';' 与上游链（止于 [aout] 或 [vcat]）分隔，否则会被当成同一条链解析失败
+                filt = filt.rstrip(";") + ";[vcat]subtitles=sub.ass:fontsdir=fonts[vout];"
+            else:
+                filt = filt.rstrip(";") + ";[vcat]null[vout];"
+            # 字体：复制到 tmp/fonts，供 libass 按 family 名匹配（排除可变字体全量文件，避免重复注册同 family 并拖慢扫描）
+            tmp_fonts = os.path.join(tmp, "fonts")
+            os.makedirs(tmp_fonts, exist_ok=True)
+            FULL_DUPES = {"NotoSansSC.ttf", "NotoSerifSC.ttf"}
+            try:
+                for fn in os.listdir(font_dir):
+                    if fn in FULL_DUPES:
+                        continue
+                    src = os.path.join(font_dir, fn)
+                    if os.path.isfile(src):
+                        try:
+                            shutil.copy(src, os.path.join(tmp_fonts, fn))
+                        except OSError:
+                            pass
+            except OSError:
+                pass
             cmd = [ffmpeg, "-y"]
             for lp in local_inputs:
                 cmd += ["-i", lp]

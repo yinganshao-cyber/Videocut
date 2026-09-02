@@ -887,34 +887,34 @@
             filt += audioLabels.join("") + "amix=inputs=" + audioLabels.length + ":duration=longest,apad,atrim=0:" + total.toFixed(3) + "[aout];";
             aout = "[aout]";
           }
-          var lastLabel = vcat;
+          // ---- 基础滤镜（视频+音频）止于 [vcat]/[aout]；字幕按路径叠加 ----
+          var baseFilt = filt.replace(/;$/, "");
+          // wasm 回退用 drawtext 链
+          var subDrawtext = "";
           if (withSub && hasSub && fontOk) {
-            // 动态流字幕与普通字幕同为纯 drawtext 链，统一叠加在主视频 [vcat] 之上
-            var subChain = "";
-            if (staticSub) subChain += staticSub;
-            if (flowSub) subChain += (subChain ? "," : "") + flowSub;
-            if (subChain) { filt += "[vcat]" + subChain + "[vout]"; lastLabel = "[vout]"; }
-            else { filt += "[vcat]null[vout]"; lastLabel = "[vout]"; }
-          } else {
-            filt += "[vcat]null[vout]";
-            lastLabel = "[vout]";
+            if (staticSub) subDrawtext += staticSub;
+            if (flowSub) subDrawtext += (subDrawtext ? "," : "") + flowSub;
           }
+          // 服务端用 ASS（支持文字旋转，完美还原预览动态流）
+          var assContent = (withSub && hasSub) ? buildASS(S, W, H) : "";
 
-          var args = [];
-          order.forEach(function (url) { args.push("-i", urlMap[url].name); });
-          args.push("-filter_complex", filt.replace(/;$/, ""));
-          args.push("-map", lastLabel);
-          if (aout) args.push("-map", "[aout]");
-          args.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p");
-          if (aout) args.push("-c:a", "aac", "-b:a", "192k"); else args.push("-an");
-          args.push("-movflags", "+faststart", "out.mp4");
+          var wasmFilt = baseFilt + (subDrawtext ? ("[vcat]" + subDrawtext + "[vout]") : "[vcat]null[vout]");
+          var wasmArgs = [];
+          order.forEach(function (url) { wasmArgs.push("-i", urlMap[url].name); });
+          wasmArgs.push("-filter_complex", wasmFilt);
+          wasmArgs.push("-map", "[vout]");
+          if (aout) wasmArgs.push("-map", "[aout]");
+          wasmArgs.push("-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p");
+          if (aout) wasmArgs.push("-c:a", "aac", "-b:a", "192k"); else wasmArgs.push("-an");
+          wasmArgs.push("-movflags", "+faststart", "out.mp4");
 
-          onStatus((withSub && hasSub && fontOk ? "合成（含字幕）" : "合成视频") + "…");
-          // 优先服务端原生编码（多核，快 6-15 倍）；失败自动回退浏览器 wasm
+          onStatus((withSub && hasSub ? "合成（含字幕）" : "合成视频") + "…");
+          // 优先服务端原生编码（多核 + libass ASS 烧录，快且样式与预览一致）；失败自动回退浏览器 wasm(drawtext)
           var descriptor = {
             inputs: order.map(function (u) { return { name: urlMap[u].name, url: u }; }),
-            filter_complex: filt.replace(/;$/, ""),
-            maps: aout ? [lastLabel, "[aout]"] : [lastLabel],
+            filter_complex: baseFilt,
+            subtitles_ass: assContent || "",
+            maps: aout ? ["[vout]", "[aout]"] : ["[vout]"],
             vcodec: ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"],
             acodec: aout ? ["-c:a", "aac", "-b:a", "192k"] : ["-an"],
             outFlags: ["-movflags", "+faststart"],
@@ -923,7 +923,7 @@
           return exportViaServer(descriptor).catch(function (serverErr) {
             console.warn("[export] 服务端编码不可用，回退 wasm:", serverErr);
             onStatus("服务端编码不可用，回退浏览器编码…");
-            return callExec(args, onStatus).then(function (res) {
+            return callExec(wasmArgs, onStatus).then(function (res) {
               pendingProgress = null;
               if (res.ret !== 0) throw new Error("retry");
               return callCore("READ_FILE", { path: "out.mp4" });
@@ -984,6 +984,172 @@
       }
       return r.arrayBuffer();
     }).then(function (buf) { return new Uint8Array(buf); });
+  }
+
+  // ---------- 字幕导出：ASS（仅服务端 libass 路径使用，支持文字旋转 \frz，完美还原预览动态流）----------
+  // 服务端原生 ffmpeg 带 libass + fontconfig，可用 subtitles 滤镜烧录 ASS，文字可旋转、字体按 family 匹配（含 faux-bold），
+  // 因此动态流「整组旋转 90° 甩到侧边」等招牌动效能 1:1 还原。浏览器 wasm 路径无 libass，仍走 drawtext（见 buildDrawText）。
+  function toAssColor(s) {
+    if (!s) return "&HFFFFFF&";
+    var m;
+    if (typeof s === "string" && s[0] === "#") { m = s.match(/#([0-9a-f]{6})/i); if (m) { var r = m[1].slice(0, 2), g = m[1].slice(2, 4), b = m[1].slice(4, 6); return "&H" + b + g + r + "&"; } }
+    m = ("" + s).match(/0x([0-9a-f]{6})/i); if (m) { var r2 = m[1].slice(0, 2), g2 = m[1].slice(2, 4), b2 = m[1].slice(4, 6); return "&H" + b2 + g2 + r2 + "&"; }
+    return "&HFFFFFF&";
+  }
+  function assTime(sec) {
+    var ms = Math.round(sec * 1000), cc = ms % 100; ms = (ms - cc) / 100;
+    var s = ms % 60; ms = (ms - s) / 60; var m = ms % 60; var h = (ms - m) / 60;
+    function p(n, w) { var x = "" + n; while (x.length < w) x = "0" + x; return x; }
+    return p(h, 1) + ":" + p(m, 2) + ":" + p(s, 2) + "." + p(cc, 2);
+  }
+  function escAss(t) {
+    return String(t == null ? "" : t).replace(/\\/g, "\\\\").replace(/\{/g, "\\{").replace(/\}/g, "\\}").replace(/\r?\n/g, "\\N");
+  }
+  // 把文本按重点词高亮着色：重点字符包 {\c&Hkey&}…{\c&Hbase&}
+  function colorize(text, baseAss, keyAss, hl, gi) {
+    var chars = Array.from(text || ""), out = "";
+    for (var i = 0; i < chars.length; i++) {
+      var g = gi + i;
+      if (hl.has(g)) out += "{\\c" + keyAss + "}" + escAss(chars[i]) + "{\\c" + baseAss + "}";
+      else out += escAss(chars[i]);
+    }
+    return out;
+  }
+  // 模板 -> ASS 描边/阴影（近似预览 CSS 模板；B 用粗红描边近似红底框）
+  function templateAssTags(dz) {
+    var tpl = dz.template || "A", ac = dz.accent || "";
+    var v = { bord: 3, bordColor: "&H000000&", shad: 0, shadColor: "&H000000&" };
+    if (tpl === "A") { v.bord = 3; v.bordColor = "&H0C0C14&"; v.shad = 6; v.shadColor = "&H000000&"; }
+    else if (tpl === "B") { v.bord = 12; v.bordColor = toAssColor("#E60012"); }
+    else if (tpl === "C") { v.bord = 4; v.bordColor = toAssColor("#00C2FF"); v.shad = 16; v.shadColor = toAssColor("#00C2FF"); }
+    else if (tpl === "D") { v.bord = 3; v.bordColor = toAssColor("#15203a"); }
+    else if (tpl === "neon") { v.bord = 1; v.bordColor = toAssColor("#06343a"); v.shad = 3; v.shadColor = toAssColor(ac || "#00F0FF"); }
+    else if (tpl === "gold") { v.bord = 2; v.bordColor = toAssColor("#5A3A00"); v.shad = 2; v.shadColor = toAssColor("#5A3A00"); }
+    else if (tpl === "block") { v.bord = 4; v.bordColor = toAssColor("#111111"); }
+    else if (tpl === "marker") { v.bord = 5; v.bordColor = toAssColor("#0A3D12"); }
+    else if (tpl === "magazine") { v.bord = 3; v.bordColor = toAssColor("#111111"); }
+    else if (tpl === "rainbow") { v.bord = 2; v.bordColor = toAssColor(ac || "#FFFFFF"); }
+    return v;
+  }
+  function baseSubTags(fam, fs, col, bordW, bordC, shadW, shadC, bold) {
+    var t = "\\fn" + fam + "\\fs" + fs + "\\c" + col + "\\b" + (bold ? 1 : 0) + "\\bord" + bordW + "\\3c" + bordC;
+    if (shadW > 0) t += "\\shad" + shadW + "\\4c" + shadC;
+    return t;
+  }
+  function assNormal(c, st, W, H) {
+    var fam = firstFamily(st.fontFamily) || "Noto Sans SC";
+    var baseCol = toAssColor(st.color || "#ffffff");
+    var fs = Math.max(8, Math.round((st.font || 0.045) * H));
+    var cx = Math.round((st.x != null ? st.x : 0.5) * W);
+    var cy = Math.round((st.y != null ? st.y : 0.82) * H);
+    var ow = (st.outline != null) ? st.outline : 2;
+    var oc = toAssColor(st.outlineColor || "#000000");
+    var sw = (st.shadow != null) ? st.shadow : 0;
+    var sc = toAssColor(st.shadowColor || "#000000");
+    var scalePct = Math.round((st.scale || 1) * 100);
+    var din = (c.effectIn && c.effectIn !== "none") ? (c.effectInDur || 0.5) : 0;
+    var dout = (c.effectOut && c.effectOut !== "none") ? (c.effectOutDur || 0.5) : 0;
+    var tags = "\\an5\\pos(" + cx + "," + cy + ")\\fn" + fam + "\\fs" + fs + "\\c" + baseCol + "\\b" + (st.bold ? 1 : 0) + "\\bord" + ow + "\\3c" + oc;
+    if (sw > 0) tags += "\\shad" + sw + "\\4c" + sc;
+    var scaleBase = scalePct, scaleAnim = "";
+    if (c.effectIn === "scale-in") { scaleBase = Math.round(scalePct * 0.85); scaleAnim = "\\t(0," + Math.round(din * 1000) + ",\\fscx" + scalePct + "\\fscy" + scalePct + ")"; }
+    tags += "\\fscx" + scaleBase + "\\fscy" + scaleBase;
+    if (c.effectIn === "fade") tags += "\\fad(" + Math.round(din * 1000) + ",0)";
+    else if (c.effectIn === "slide-up") tags += "\\move(" + cx + "," + (cy + 24) + "," + cx + "," + cy + ",0," + Math.round(din * 1000) + ")";
+    else if (c.effectIn === "slide-left") tags += "\\move(" + (cx + 40) + "," + cy + "," + cx + "," + cy + ",0," + Math.round(din * 1000) + ")";
+    if (c.effectOut === "fade") tags += "\\fad(0," + Math.round(dout * 1000) + ")";
+    else if (c.effectOut === "slide-up") tags += "\\move(" + cx + "," + cy + "," + cx + "," + (cy + 24) + "," + Math.round((c.end - dout) * 1000) + "," + Math.round(c.end * 1000) + ")";
+    else if (c.effectOut === "slide-left") tags += "\\move(" + cx + "," + cy + "," + (cx + 40) + "," + cy + "," + Math.round((c.end - dout) * 1000) + "," + Math.round(c.end * 1000) + ")";
+    tags += scaleAnim;
+    return [{ start: c.start, end: c.end, tags: tags, text: escAss(c.text || "") }];
+  }
+  function assDazibaoStatic(c, dz, W, H) {
+    var seg = dazibaoSegments(c.text, dz);
+    var seed = ((dz.seed || 0) ^ hashStr(c.id || "")) >>> 0;
+    var lay = dazibaoLayout(seg.parts, dz.randomStrength, W, H, seed);
+    var hl = highlightSet(c.text, dz.keyText);
+    var fam = firstFamily(c.style && c.style.fontFamily) || "Noto Sans SC";
+    var tv = templateAssTags(dz);
+    var baseCol = toAssColor(dazibaoBaseColor(dz));
+    var keyCol = toAssColor(dz.keyColor || "#FFD23F");
+    var din = (c.effectIn && c.effectIn !== "none") ? (c.effectInDur || 0.5) : 0;
+    var dout = (c.effectOut && c.effectOut !== "none") ? (c.effectOutDur || 0.5) : 0;
+    var events = [];
+    lay.segs.forEach(function (s, i) {
+      var gi = seg.starts[i] || 0;
+      var fs = Math.round(s.fs);
+      var x = Math.round(s.x), y = Math.round(s.y);
+      var tags = "\\an5\\pos(" + x + "," + y + ")" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
+      if (din > 0) tags += "\\fad(" + Math.round(din * 1000) + ",0)";
+      if (dout > 0) tags += "\\fad(0," + Math.round(dout * 1000) + ")";
+      events.push({ start: c.start, end: c.end, tags: tags, text: colorize(s.text, baseCol, keyCol, hl, gi) });
+    });
+    return events;
+  }
+  function assFlowClip(c, dz, bi, W, H, S) {
+    var flowList = dazibaoFlowClipsExport(S);
+    var P = dazibaoFlowPlanExport(c, dz, bi, W, H);
+    var seg = dazibaoSegments(c.text, dz);
+    var n = P.n;
+    var hl = highlightSet(c.text, dz.keyText);
+    var fam = firstFamily(c.style && c.style.fontFamily) || "Noto Sans SC";
+    var tv = templateAssTags(dz);
+    var baseCol = toAssColor(dazibaoBaseColor(dz));
+    var keyCol = toAssColor(dz.keyColor || "#FFD23F");
+    var rotDeg = P.dir * 90;
+    var sideX = Math.round(P.sideX), sideY = Math.round(P.sideY), sideScalePct = Math.round(P.sideScale * 100);
+    var rotStartMs = Math.round(P.rotStart * 1000), rotEndMs = Math.round(P.rotEnd * 1000);
+    var nextRotStart = null;
+    if (flowList[bi + 1]) { var Pn = dazibaoFlowPlanExport(flowList[bi + 1], flowList[bi + 1].style.dazibao, bi + 1, W, H); nextRotStart = Pn.rotStart; }
+    var events = [];
+    for (var i = 0; i < n; i++) {
+      var part = seg.parts[i]; if (!part) continue;
+      var gi = seg.starts[i] || 0;
+      var fs = Math.round(P.segFs[i]);
+      var segCy = Math.round(P.baseY - ((n - 1) / 2 - i) * P.lineH);
+      var cx = Math.round(P.cx);
+      var isLast = (i === n - 1);
+      var endT = isLast ? (nextRotStart != null ? nextRotStart : c.end) : P.rotEnd;
+      var tags = "\\an5" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
+      tags += "\\fad(" + Math.max(1, Math.round(P.pushDur * 1000)) + ",0)";
+      if (P.rotEnd > P.rotStart) {
+        tags += "\\move(" + cx + "," + segCy + "," + sideX + "," + sideY + "," + rotStartMs + "," + rotEndMs + ")";
+        tags += "\\t(" + rotStartMs + "," + rotEndMs + ",\\frz" + rotDeg + ")";
+        tags += "\\t(" + rotStartMs + "," + rotEndMs + ",\\fscx" + sideScalePct + "\\fscy" + sideScalePct + ")";
+        if (!isLast) tags += "\\t(" + rotStartMs + "," + rotEndMs + ",\\alpha&HFF&)";
+        if (isLast && nextRotStart != null) { var fstart = Math.round(nextRotStart * 1000), fend = Math.round((nextRotStart + 0.4) * 1000); tags += "\\t(" + fstart + "," + fend + ",\\alpha&HFF&)"; }
+      } else {
+        tags += "\\pos(" + cx + "," + segCy + ")";
+      }
+      events.push({ start: P.times[i], end: endT, tags: tags, text: colorize(part, baseCol, keyCol, hl, gi) });
+    }
+    return events;
+  }
+  function composeASS(events, W, H) {
+    var s = "[Script Info]\nScriptType: v4.00+\nPlayResX: " + W + "\nPlayResY: " + H + "\nWrapStyle: 2\nScaledBorderAndShadow: no\n\n";
+    s += "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n";
+    s += "Style: Default,Arial,40,&H00FFFFFF&,&H000000FF&,&H00000000&,&H00000000&,0,0,0,0,100,100,0,0,1,1,0,2,0,0,0,1\n\n";
+    s += "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+    events.forEach(function (ev) {
+      s += "Dialogue: 0," + assTime(ev.start) + "," + assTime(ev.end) + ",Default,,0,0,0,," + "{" + ev.tags + "}" + ev.text + "\n";
+    });
+    return s;
+  }
+  function buildASS(S, W, H) {
+    var events = [];
+    (S.tracks.subtitle || []).forEach(function (c) {
+      var st = c.style || {}, dz = st.dazibao;
+      if (dz && dz.enabled && dz.flow && dz.flow.enabled) {
+        var bi = dazibaoFlowClipsExport(S).indexOf(c);
+        events = events.concat(assFlowClip(c, dz, bi, W, H, S));
+      } else if (dz && dz.enabled) {
+        events = events.concat(assDazibaoStatic(c, dz, W, H));
+      } else {
+        events = events.concat(assNormal(c, st, W, H));
+      }
+    });
+    if (!events.length) return "";
+    return composeASS(events, W, H);
   }
 
   window.BroadcastExport = { export: runExport };
