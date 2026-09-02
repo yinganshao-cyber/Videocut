@@ -422,8 +422,8 @@
     }
     f.push("x=" + xBase);
     f.push("y=" + yBase);
-    if (o.outline > 0) { f.push("borderw=" + o.outline); f.push("bordercolor=" + o.outlineColor); }
-    if (o.shadow > 0) { f.push("shadowx=" + o.shadow); f.push("shadowy=" + o.shadow); f.push("shadowcolor=" + o.shadowColor); }
+    if (o.outline > 0) { f.push("borderw=" + (o.outline * 0.5)); f.push("bordercolor=" + o.outlineColor); }
+    if (o.shadow > 0) { f.push("shadowx=" + (o.shadow * 0.5)); f.push("shadowy=" + (o.shadow * 0.5)); f.push("shadowcolor=" + o.shadowColor); }
     if (o.box) { f.push("box=1"); f.push("boxcolor=" + o.boxColor); f.push("boxborderw=" + o.boxBorder); }
     f.push("enable='between(t," + o.START + "," + o.END + ")'");
     if (o.useFade) {
@@ -573,8 +573,8 @@
     f.push("fontsize='" + o.fsExpr + "'");
     f.push("x='" + o.xExpr + "'");
     f.push("y='" + o.yExpr + "'");
-    if (o.outline > 0) { f.push("borderw=" + o.outline); f.push("bordercolor=" + o.outlineColor); }
-    if (o.shadow > 0) { f.push("shadowx=" + o.shadow); f.push("shadowy=" + o.shadow); f.push("shadowcolor=" + o.shadowColor); }
+    if (o.outline > 0) { f.push("borderw=" + (o.outline * 0.5)); f.push("bordercolor=" + o.outlineColor); }
+    if (o.shadow > 0) { f.push("shadowx=" + (o.shadow * 0.5)); f.push("shadowy=" + (o.shadow * 0.5)); f.push("shadowcolor=" + o.shadowColor); }
     if (o.box) { f.push("box=1"); f.push("boxcolor=" + o.boxColor); f.push("boxborderw=" + o.boxBorder); }
     if (o.alphaExpr) f.push("alpha='" + o.alphaExpr + "'");
     f.push("enable='" + o.enableExpr + "'");
@@ -870,7 +870,9 @@
               var fi = urlMap[c.src].fileIndex;
               var dur = (c.end - c.start).toFixed(3);
               var startMs = Math.max(0, Math.round(c.start * 1000));
-              filt += "[" + fi + ":a]atrim=0:" + dur + ",asetpts=PTS-STARTPTS,adelay=delays=" + startMs + ":all=1[a" + aIdx + "];";
+              // 语音提亮、背景音乐压低，避免 amix normalize 把语音压到听不清。
+              var gain = (tk === "voice") ? "volume=2.0," : "volume=0.4,";
+              filt += "[" + fi + ":a]atrim=0:" + dur + ",asetpts=PTS-STARTPTS," + gain + "adelay=delays=" + startMs + ":all=1[a" + aIdx + "];";
               audioLabels.push("[a" + aIdx + "]");
               aIdx++;
             });
@@ -884,7 +886,7 @@
           }
           var aout = null;
           if (audioLabels.length) {
-            filt += audioLabels.join("") + "amix=inputs=" + audioLabels.length + ":duration=longest,apad,atrim=0:" + total.toFixed(3) + "[aout];";
+            filt += audioLabels.join("") + "amix=inputs=" + audioLabels.length + ":duration=longest:normalize=0,apad,atrim=0:" + total.toFixed(3) + ",loudnorm=I=-14:TP=-1.5:LRA=7[aout];";
             aout = "[aout]";
           }
           // ---- 基础滤镜（视频+音频）止于 [vcat]/[aout]；字幕按路径叠加 ----
@@ -1032,8 +1034,14 @@
     return v;
   }
   function baseSubTags(fam, fs, col, bordW, bordC, shadW, shadC, bold) {
-    var t = "\\fn" + fam + "\\fs" + fs + "\\c" + col + "\\b" + (bold ? 1 : 0) + "\\bord" + bordW + "\\3c" + bordC;
-    if (shadW > 0) t += "\\shad" + shadW + "\\4c" + shadC;
+    // CSS webkitTextStroke 是居中描边；ASS \bord 是向外描边。同样数值 ASS 视觉上粗一倍，
+    // 因此把 CSS 描边宽度折半，让导出观感与预览一致。
+    // CSS text-shadow 多为高斯模糊且无/小偏移；ASS \shad 是硬边偏移阴影，无模糊，
+    // 同样的偏移值会显得很粗，因此用更小的系数（最大 0.8）近似软阴影观感。
+    var bordOut = bordW > 0 ? (Math.round(bordW * 0.5 * 10) / 10) : 0;
+    var shadOut = shadW > 0 ? Math.min(0.8, Math.round(shadW * 0.15 * 10) / 10) : 0;
+    var t = "\\fn" + fam + "\\fs" + fs + "\\c" + col + "\\b" + (bold ? 1 : 0) + "\\bord" + bordOut + "\\3c" + bordC;
+    if (shadOut > 0) t += "\\shad" + shadOut + "\\4c" + shadC;
     return t;
   }
   function assNormal(c, st, W, H) {
@@ -1046,11 +1054,15 @@
     var oc = toAssColor(st.outlineColor || "#000000");
     var sw = (st.shadow != null) ? st.shadow : 0;
     var sc = toAssColor(st.shadowColor || "#000000");
+    // CSS webkitTextStroke 居中，ASS \bord 向外；同样数值 ASS 视觉上粗一倍，故折半。
+    // CSS text-shadow 多为模糊光晕，ASS \shad 是硬偏移，用更小系数（最大 0.8）避免看起来像粗黑边。
+    var owAss = ow > 0 ? (Math.round(ow * 0.5 * 10) / 10) : 0;
+    var swAss = sw > 0 ? Math.min(0.8, Math.round(sw * 0.15 * 10) / 10) : 0;
     var scalePct = Math.round((st.scale || 1) * 100);
     var din = (c.effectIn && c.effectIn !== "none") ? (c.effectInDur || 0.5) : 0;
     var dout = (c.effectOut && c.effectOut !== "none") ? (c.effectOutDur || 0.5) : 0;
-    var tags = "\\an5\\pos(" + cx + "," + cy + ")\\fn" + fam + "\\fs" + fs + "\\c" + baseCol + "\\b" + (st.bold ? 1 : 0) + "\\bord" + ow + "\\3c" + oc;
-    if (sw > 0) tags += "\\shad" + sw + "\\4c" + sc;
+    var tags = "\\an5\\pos(" + cx + "," + cy + ")\\fn" + fam + "\\fs" + fs + "\\c" + baseCol + "\\b" + (st.bold ? 1 : 0) + "\\bord" + owAss + "\\3c" + oc;
+    if (swAss > 0) tags += "\\shad" + swAss + "\\4c" + sc;
     var scaleBase = scalePct, scaleAnim = "";
     if (c.effectIn === "scale-in") { scaleBase = Math.round(scalePct * 0.85); scaleAnim = "\\t(0," + Math.round(din * 1000) + ",\\fscx" + scalePct + "\\fscy" + scalePct + ")"; }
     tags += "\\fscx" + scaleBase + "\\fscy" + scaleBase;
