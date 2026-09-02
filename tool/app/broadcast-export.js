@@ -404,7 +404,7 @@
     var parts = [];
     (S.tracks.subtitle || []).forEach(function (c) {
       var st = c.style || {}, dz = st.dazibao;
-      // 动态流（逐句跳出+上顶+旋转甩边）由 buildFlowDazibao 单独产出 color→drawtext→rotate→overlay 分支，
+      // 动态流（逐句跳出+上顶+收敛到侧边残影）由 buildFlowDazibao 单独产出纯 drawtext 链，
       // 不计入普通静态 drawtext 链，避免双重渲染。
       if (dz && dz.enabled && dz.flow && dz.flow.enabled) return;
       var START = c.start, END = c.end;
@@ -546,75 +546,76 @@
     f.push("enable='" + o.enableExpr + "'");
     return "drawtext=" + f.join(":");
   }
-  // 产出全部动态流分支（过渡链 + 残留链）。每个分支 = 独立 [bX] 标签 + overlay 位置遮罩。
-  // 数学与预览 renderFlowBatch/renderFlowResidual 严格一致：
-  //  - 过渡链：组内逐句跳出(弹跳)+上顶(lift)，尾部整组绕「末句中心」旋转 dir*90°E 并平移到侧边落点(收敛=残影)，
-  //    非末句在旋转中淡出(1-1.6E)，末句恒留。
-  //  - 残留链：仅末句，侧边竖排(旋转 dir*90°)，下批旋转开始淡出(1-1.25E_next)。
+  // 产出全部动态流字幕的 drawtext 滤镜链（直接叠加在主视频上，与普通字幕同一管线）。
+  // 设计约束：ffmpeg-core 为 x86_32 wasm，堆上限约 2GB；旧实现为每个字幕片段各建一条
+  //   color(全屏 RGBA)→drawtext→rotate→overlay 分支，7 片段=14 条全屏分支，叠加 filter 帧池直接撑爆 wasm 堆
+  //   （K=1 可导出，K>=2 即 OOM 崩溃）。故改为纯 drawtext：把「逐句弹出+上顶(lift)+收敛到侧边残影」
+  //   全部用 x/y/字号/alpha 的时间表达式实现，零额外全屏缓冲，内存与普通字幕一致（ai_otc_options 已验证可导出）。
+  // 与预览 renderFlowBatch/renderFlowResidual 的对应关系：
+  //  - 弹出弹跳(0.6→1.08→1.0)、逐句上顶(lift)、进入时从下方坠入(rise) —— 完全一致；
+  //  - 尾部整组「旋转 dir*90° 收敛到侧边」改为「平移到侧边落点 + 组缩放→sideScale + 非末句淡出」近似
+  //    （drawtext 不支持文字旋转，故用平移+缩放+淡出还原「甩到侧边成残影」的观感，不旋转）；
+  //  - 残留链：末句停留在侧边、50% 透明，下一批开始收敛时再淡出 —— 完全一致。
   function buildFlowDazibao(S, W, H) {
     var list = dazibaoFlowClipsExport(S);
-    if (!list.length) return [];
-    var total = S.duration || 5;
-    var branches = [], pi = 0;
+    if (!list.length) return "";
+    var parts = [];
     list.forEach(function (c, bi) {
       var dz = c.style.dazibao;
       var P = dazibaoFlowPlanExport(c, dz, bi, W, H);
-      var seed = (((dz.seed || 0) ^ hashStr(c.id || "")) >>> 0);
       var fb = "font_" + fontFileFor(c.style.fontFamily, true);
       var base0x = hexTo0x(dazibaoBaseColor(dz)) || "0xFFFFFF";
       var key0x = hexTo0x(dz.keyColor || "#FFD23F") || "0xFFFF00";
       var vis = dazibaoVisual(dz);
       var hl = highlightSet(c.text, dz.keyText);
-      // 旋转进度（与预览 flowEase 一致）：E = ease(clamp((t-rotStart)/rotDur,0,1))
-      var Eexpr = "min(1,max(0,(t-" + P.rotStart.toFixed(3) + ")/" + P.rotDur.toFixed(3) + "))";
-      var Eease = flowEaseExpr(Eexpr);
-      var dirRad = (P.dir * Math.PI / 2).toFixed(6); // radians（ffmpeg rotate 用弧度，正值=顺时针）
-      var Sscale = "(1-0.28*(" + Eease + "))"; // 组缩放 1→sideScale(0.72)，与预览收敛一致
-      // overlay 偏移：把绕帧中心旋转后的内容平移到「落点」(pivot_landing - 帧中心)
-      var xOff = "((" + (P.sideX - W / 2).toFixed(3) + ")*" + Eease + ")";
-      var yOff = "((" + (P.baseY - H / 2).toFixed(3) + ")+(" + (P.sideY - P.baseY).toFixed(3) + ")*" + Eease + ")";
-      var parts = [];
+      var sideScale = P.sideScale;
+      var rotStart = P.rotStart, rotDur = P.rotDur, rotEnd = P.rotEnd;
+      var nx = list[bi + 1];
+      var EnEaseStr = "0";
+      var nextEnableEnd = (S.duration || 5);
+      if (nx) {
+        var Pn = dazibaoFlowPlanExport(nx, nx.style.dazibao, bi + 1, W, H);
+        EnEaseStr = flowEaseExpr("min(1,max(0,(t-" + Pn.rotStart.toFixed(4) + ")/" + Pn.rotDur.toFixed(4) + "))");
+        nextEnableEnd = Pn.rotStart + Pn.rotDur;
+      }
+      // 收敛进度（与预览 flowEase 一致）：E = smoothstep(clamp((t-rotStart)/rotDur,0,1))
+      var EconvStr = flowEaseExpr("min(1,max(0,(t-" + rotStart.toFixed(4) + ")/" + rotDur.toFixed(4) + "))");
+      var sideXO = (P.sideX - W / 2).toFixed(3);
+      var sideYO = (P.sideY - H / 2).toFixed(3);
       for (var j = 0; j < P.n; j++) {
         var gi = P.starts[j] || 0, txt = P.parts[j];
         var hasKey = hl.size > 0 && Array.from(txt).some(function (ch, ci) { return hl.has(gi + ci); });
         var col = hasKey ? key0x : base0x;
-        var eExpr = "min(1,max(0,(t-" + P.times[j].toFixed(3) + ")/" + P.pushDur.toFixed(3) + "))";
-        var liftExpr = "0";
-        for (var i = j + 1; i < P.n; i++) liftExpr += "+min(1,max(0,(t-" + P.times[i].toFixed(3) + ")/" + P.pushDur.toFixed(3) + "))";
+        var Tj = P.times[j];
+        var eStr = "min(1,max(0,(t-" + Tj.toFixed(4) + ")/" + P.pushDur.toFixed(4) + "))";
         // 弹跳缩放（与预览 flowBounce 一致）：0.6→1.08→1.0
-        var bounceExpr = "if(lt(" + eExpr + ",0.6),0.6+0.8*(" + eExpr + "),1.08-0.2*((" + eExpr + ")-0.6))";
-        var fsExpr = "(" + P.segFs[j] + ")*(" + bounceExpr + ")*" + Sscale;
-        // 段中心 y（绘制时把 pivot 平移到帧中心，使 rotate 绕正确支点旋转）：y = H/2 - lineH*lift*S + (1-e)*rise*S
-        var yExpr = "(" + (H / 2) + ")-(" + P.lineH + ")*(" + liftExpr + ")*" + Sscale + "+(1-(" + eExpr + "))*(" + P.rise + ")*" + Sscale + "-text_h/2";
-        var xExpr = "(" + (W / 2) + ")-text_w/2";
-        var alphaExpr = (j === P.n - 1) ? "1" : "min(1,max(0,1-1.6*(" + Eease + ")))";
-        var enableExpr = "between(t," + P.times[j].toFixed(3) + "," + P.rotEnd.toFixed(3) + ")";
-        parts.push(drawtextFlow({ text: txt, fontfile: fb, fontcolor: col, xExpr: xExpr, yExpr: yExpr, fsExpr: fsExpr, alphaExpr: alphaExpr, enableExpr: enableExpr, outline: vis.outline, outlineColor: vis.outlineColor, box: vis.box, boxColor: vis.boxColor, boxBorder: vis.boxBorder, shadow: vis.shadow || 0, shadowColor: vis.shadowColor || "0x000000" }));
+        var bounce = "if(lt(" + eStr + ",0.6),0.6+0.8*(" + eStr + "),1.08-0.2*((" + eStr + ")-0.6))";
+        // 后续已出现句数（上顶量）
+        var liftStr = "0";
+        for (var i = j + 1; i < P.n; i++) liftStr += "+min(1,max(0,(t-" + P.times[i].toFixed(4) + ")/" + P.pushDur.toFixed(4) + "))";
+        var isLast = (j === P.n - 1);
+        // Ec：末句在收敛后恒停留在侧边(Ec=1)；非末句用平滑收敛(收敛结束后回到 0，但其 enable 已截止)
+        var EcStr = isLast ? ("if(lt(t," + rotStart.toFixed(4) + "),0,1)") : EconvStr;
+        // 组缩放 1→sideScale（与预览收敛一致）
+        var Sstr = "(1-" + (1 - sideScale).toFixed(4) + "*(" + EcStr + "))";
+        var fsExpr = "(" + P.segFs[j] + ")*(" + bounce + ")*" + Sstr;
+        // x：居中 + 收敛时平移到侧边落点；y：居中 - 上顶量*S - 坠入量 + 收敛时平移到侧边
+        var xExpr = "(" + (W / 2) + ")-text_w/2+(" + sideXO + ")*(" + EcStr + ")";
+        var yExpr = "(" + (H / 2) + ")-(" + P.lineH + ")*(" + liftStr + ")*" + Sstr + "-text_h/2+(1-(" + eStr + "))*(" + P.rise + ")*" + Sstr + "+(" + sideYO + ")*(" + EcStr + ")";
+        if (isLast) {
+          // 末句：自身生命周期内 alpha=1；收敛后停留在侧边、50% 透明，下一批收敛时再淡出
+          var alphaExpr = "if(lt(t," + rotStart.toFixed(4) + "),1,0.5*min(1,max(0,1-1.25*(" + EnEaseStr + "))))";
+          var enableExpr = "between(t," + Tj.toFixed(4) + "," + nextEnableEnd.toFixed(4) + ")";
+          parts.push(drawtextFlow({ text: txt, fontfile: fb, fontcolor: col, xExpr: xExpr, yExpr: yExpr, fsExpr: fsExpr, alphaExpr: alphaExpr, enableExpr: enableExpr, outline: vis.outline, outlineColor: vis.outlineColor, box: vis.box, boxColor: vis.boxColor, boxBorder: vis.boxBorder, shadow: vis.shadow || 0, shadowColor: vis.shadowColor || "0x000000" }));
+        } else {
+          // 非末句：自身出现→收敛结束可见；收敛过程中整组平移到侧边并淡出(1-1.6E)
+          var alphaExpr2 = "min(1,max(0,1-1.6*(" + EconvStr + ")))";
+          var enableExpr2 = "between(t," + Tj.toFixed(4) + "," + rotEnd.toFixed(4) + ")";
+          parts.push(drawtextFlow({ text: txt, fontfile: fb, fontcolor: col, xExpr: xExpr, yExpr: yExpr, fsExpr: fsExpr, alphaExpr: alphaExpr2, enableExpr: enableExpr2, outline: vis.outline, outlineColor: vis.outlineColor, box: vis.box, boxColor: vis.boxColor, boxBorder: vis.boxBorder, shadow: vis.shadow || 0, shadowColor: vis.shadowColor || "0x000000" }));
+        }
       }
-      var bdef = "color=c=black@0:s=" + W + "x" + H + ":d=" + total.toFixed(3) + ":r=30,format=rgba," + parts.join(",") + ",rotate=a='" + dirRad + "*" + Eease + "':c=none:ow=" + W + ":oh=" + H + "[b" + pi + "]";
-      branches.push({ def: bdef, out: "[b" + pi + "]", x: xOff, y: yOff });
-      pi++;
-      // 残留链：仅末句，侧边竖排(旋转 dir*90° 静态)，下批旋转时淡出
-      var nx = list[bi + 1];
-      // 残留链：末句侧边竖排；稳态 50% 透明（颜色半透明），下一批旋转进来时再淡出到 0
-      var resAlpha = "0.5", enableEnd = total.toFixed(3);
-      if (nx) {
-        var Pn = dazibaoFlowPlanExport(nx, nx.style.dazibao, bi + 1, W, H);
-        var EnExpr = "min(1,max(0,(t-" + Pn.rotStart.toFixed(3) + ")/" + Pn.rotDur.toFixed(3) + "))";
-        var EnEase = flowEaseExpr(EnExpr);
-        resAlpha = "0.5*min(1,max(0,1-1.25*(" + EnEase + ")))";
-        enableEnd = (Pn.rotStart + Pn.rotDur).toFixed(3); // 持续到「下一批旋转结束」再交接，避免空窗
-      }
-      var lastTxt = P.parts[P.n - 1], lastGi = P.starts[P.n - 1] || 0;
-      var lastHasKey = hl.size > 0 && Array.from(lastTxt).some(function (ch, ci) { return hl.has(lastGi + ci); });
-      var lastCol = lastHasKey ? key0x : base0x;
-      var resFs = Math.round(P.segFs[P.n - 1] * P.sideScale);
-      var resDt = drawtextFlow({ text: lastTxt, fontfile: fb, fontcolor: lastCol, xExpr: "(" + (W / 2) + ")-text_w/2", yExpr: "(" + (H / 2) + ")-text_h/2", fsExpr: "" + resFs, alphaExpr: resAlpha, enableExpr: "between(t," + P.rotEnd.toFixed(3) + "," + enableEnd + ")", outline: vis.outline, outlineColor: vis.outlineColor, box: vis.box, boxColor: vis.boxColor, boxBorder: vis.boxBorder, shadow: vis.shadow || 0, shadowColor: vis.shadowColor || "0x000000" });
-      var resDef = "color=c=black@0:s=" + W + "x" + H + ":d=" + total.toFixed(3) + ":r=30,format=rgba," + resDt + ",rotate=a='" + dirRad + "':c=none:ow=" + W + ":oh=" + H + "[b" + pi + "]";
-      branches.push({ def: resDef, out: "[b" + pi + "]", x: (P.sideX - W / 2).toFixed(3), y: (P.sideY - H / 2).toFixed(3) });
-      pi++;
     });
-    return branches;
+    return parts.join(",");
   }
 
   // 运镜参数（与预览 broadcast.js 严格一致，保证所见即所得）
@@ -798,16 +799,16 @@
       // 2) 字幕：转换为 drawtext 滤镜链（本构建 libass 无法渲染 ASS，改用 drawtext+静态字体）
       var hasSub = S.tracks.subtitle && S.tracks.subtitle.length > 0;
       var staticSub = "";        // 普通字幕 + 非 flow 大字报（静态 drawtext 链）
-      var flowBranches = [];     // 动态流：过渡链 + 残留链（color→drawtext→rotate→overlay）
+      var flowSub = "";          // 动态流字幕（纯 drawtext 链，直接叠加在主视频上，零额外全屏缓冲）
       var fontFiles = [];
       if (hasSub) {
         onStatus("准备字幕(drawtext)…");
         staticSub = buildDrawText(S, W, H);
-        flowBranches = buildFlowDazibao(S, W, H);
+        flowSub = buildFlowDazibao(S, W, H);
         fontFiles = collectFontFiles(S);
       }
       chain = chain.then(function () {
-        if (!hasSub || (!staticSub && !flowBranches.length)) return false;
+        if (!hasSub || (!staticSub && !flowSub)) return false;
         onStatus("写入字体(静态 TTF)…");
         // 把本工程用到的本地可商用静态字体写入 ffmpeg 虚拟文件系统，drawtext 用 fontfile= 直接加载
         return Promise.all(fontFiles.map(function (fname) {
@@ -854,21 +855,12 @@
           }
           var lastLabel = vcat;
           if (withSub && hasSub && fontOk) {
-            var running = vcat;
-            // 动态流分支优先：每条 = [color→drawtext组→rotate][bX] 再 overlay 到 running 上
-            if (flowBranches.length) {
-              flowBranches.forEach(function (b, i) {
-                filt += b.def + ";";
-                var last = (i === flowBranches.length - 1);
-                var out = (last && !staticSub) ? "[vout]" : "[fb" + i + "]";
-                filt += running + b.out + "overlay=x='" + b.x + "':y='" + b.y + "':eof_action=pass:repeatlast=0" + out + ";";
-                running = out;
-              });
-            }
-            // 静态字幕（普通字幕 + 非 flow 大字报）叠加在最上层
-            if (staticSub) { filt += running + staticSub + "[vout]"; running = "[vout]"; }
-            else if (running === vcat) { filt += "[vcat]null[vout]"; running = "[vout]"; }
-            lastLabel = running;
+            // 动态流字幕与普通字幕同为纯 drawtext 链，统一叠加在主视频 [vcat] 之上
+            var subChain = "";
+            if (staticSub) subChain += staticSub;
+            if (flowSub) subChain += (subChain ? "," : "") + flowSub;
+            if (subChain) { filt += "[vcat]" + subChain + "[vout]"; lastLabel = "[vout]"; }
+            else { filt += "[vcat]null[vout]"; lastLabel = "[vout]"; }
           } else {
             filt += "[vcat]null[vout]";
             lastLabel = "[vout]";
