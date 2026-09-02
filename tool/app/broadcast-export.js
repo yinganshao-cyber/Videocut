@@ -999,8 +999,14 @@
     return "&HFFFFFF&";
   }
   function assTime(sec) {
-    var ms = Math.round(sec * 1000), cc = ms % 100; ms = (ms - cc) / 100;
-    var s = ms % 60; ms = (ms - s) / 60; var m = ms % 60; var h = (ms - m) / 60;
+    // 入参是「秒」，ASS 时间格式为 H:MM:SS.CC（CC=百分秒）。
+    // 正确做法：先乘 100 得到总百分秒，再拆出 百分秒/秒/分/时。
+    var cs = Math.max(0, Math.round(sec * 100));      // 总百分秒
+    var cc = cs % 100;
+    var rest = (cs - cc) / 100;                        // 总秒数
+    var s = rest % 60;
+    var m = Math.floor(rest / 60) % 60;
+    var h = Math.floor(rest / 3600);
     function p(n, w) { var x = "" + n; while (x.length < w) x = "0" + x; return x; }
     return p(h, 1) + ":" + p(m, 2) + ":" + p(s, 2) + "." + p(cc, 2);
   }
