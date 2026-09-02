@@ -615,7 +615,7 @@
       // 收敛进度（与预览 flowEase 一致）：E = smoothstep(clamp((t-rotStart)/rotDur,0,1))
       var EconvStr = flowEaseExpr("min(1,max(0,(t-" + rotStart.toFixed(4) + ")/" + rotDur.toFixed(4) + "))");
       var sideXO = (P.sideX - W / 2).toFixed(3);
-      var sideYO = (P.sideY - H / 2).toFixed(3);
+      var sideYO = (P.sideY - P.baseY).toFixed(3);
       for (var j = 0; j < P.n; j++) {
         var gi = P.starts[j] || 0, txt = P.parts[j];
         var hasKey = hl.size > 0 && Array.from(txt).some(function (ch, ci) { return hl.has(gi + ci); });
@@ -633,9 +633,9 @@
         // 组缩放 1→sideScale（与预览收敛一致）
         var Sstr = "(1-" + (1 - sideScale).toFixed(4) + "*(" + EcStr + "))";
         var fsExpr = "(" + P.segFs[j] + ")*(" + bounce + ")*" + Sstr;
-        // x：居中 + 收敛时平移到侧边落点；y：居中 - 上顶量*S - 坠入量 + 收敛时平移到侧边
+        // x：居中 + 收敛时平移到侧边落点；y：baseY - 上顶量*S - 坠入量 + 收敛时平移到侧边
         var xExpr = "(" + (W / 2) + ")-text_w/2+(" + sideXO + ")*(" + EcStr + ")";
-        var yExpr = "(" + (H / 2) + ")-(" + P.lineH + ")*(" + liftStr + ")*" + Sstr + "-text_h/2+(1-(" + eStr + "))*(" + P.rise + ")*" + Sstr + "+(" + sideYO + ")*(" + EcStr + ")";
+        var yExpr = "(" + P.baseY + ")-(" + P.lineH + ")*(" + liftStr + ")*" + Sstr + "-text_h/2+(1-(" + eStr + "))*(" + P.rise + ")*" + Sstr + "+(" + sideYO + ")*(" + EcStr + ")";
         if (isLast) {
           // 末句：自身生命周期内 alpha=1；收敛后停留在侧边、50% 透明，下一批收敛时再淡出
           var alphaExpr = "if(lt(t," + rotStart.toFixed(4) + "),1,0.5*min(1,max(0,1-1.25*(" + EnEaseStr + "))))";
@@ -1116,30 +1116,67 @@
     var keyCol = toAssColor(dz.keyColor || "#FFD23F");
     var rotDeg = P.dir * 90;
     var sideX = Math.round(P.sideX), sideY = Math.round(P.sideY), sideScalePct = Math.round(P.sideScale * 100);
-    var rotStartMs = Math.round(P.rotStart * 1000), rotEndMs = Math.round(P.rotEnd * 1000);
+    var cx = Math.round(P.cx);
     var nextRotStart = null;
     if (flowList[bi + 1]) { var Pn = dazibaoFlowPlanExport(flowList[bi + 1], flowList[bi + 1].style.dazibao, bi + 1, W, H); nextRotStart = Pn.rotStart; }
     var events = [];
+    var hasConv = (P.rotEnd > P.rotStart);
     for (var i = 0; i < n; i++) {
       var part = seg.parts[i]; if (!part) continue;
       var gi = seg.starts[i] || 0;
       var fs = Math.round(P.segFs[i]);
-      var segCy = Math.round(P.baseY - ((n - 1) / 2 - i) * P.lineH);
-      var cx = Math.round(P.cx);
+      var T = P.times[i];
+      // 与预览 renderFlowBatch 一致：字幕从 baseY 向上生长，末句停留在 baseY
+      var finalY = Math.round(P.baseY - (n - 1 - i) * P.lineH);
       var isLast = (i === n - 1);
-      var endT = isLast ? (nextRotStart != null ? nextRotStart : c.end) : P.rotEnd;
-      var tags = "\\an5" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
-      tags += "\\fad(" + Math.max(1, Math.round(P.pushDur * 1000)) + ",0)";
-      if (P.rotEnd > P.rotStart) {
-        tags += "\\move(" + cx + "," + segCy + "," + sideX + "," + sideY + "," + rotStartMs + "," + rotEndMs + ")";
-        tags += "\\t(" + rotStartMs + "," + rotEndMs + ",\\frz" + rotDeg + ")";
-        tags += "\\t(" + rotStartMs + "," + rotEndMs + ",\\fscx" + sideScalePct + "\\fscy" + sideScalePct + ")";
-        if (!isLast) tags += "\\t(" + rotStartMs + "," + rotEndMs + ",\\alpha&HFF&)";
-        if (isLast && nextRotStart != null) { var fstart = Math.round(nextRotStart * 1000), fend = Math.round((nextRotStart + 0.4) * 1000); tags += "\\t(" + fstart + "," + fend + ",\\alpha&HFF&)"; }
-      } else {
-        tags += "\\pos(" + cx + "," + segCy + ")";
+      // 末句残影要活到「下一句收敛完成 + 0.4s 淡出」，否则旧残影会在新一批刚收敛时突然消失
+      var endT = isLast ? (nextRotStart != null ? nextRotStart + 0.4 : c.end) : P.rotEnd;
+      var bodyEnd = hasConv ? Math.min(P.rotStart, endT) : endT;
+      // 1) 主体阶段：先「坠入+弹跳上顶」到 baseY（与预览 flowBounce 一致），再随后续句出现被逐步顶起（lift）
+      var baseYR = Math.round(P.baseY);
+      var riseY = Math.round(P.baseY + P.rise);
+      var popEnd = Math.min(bodyEnd, T + P.pushDur);
+      if (popEnd > T) {
+        var tags = "\\an5" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
+        tags += "\\fscx60\\fscy60";
+        tags += "\\t(0," + Math.max(1, Math.round((popEnd - T) * 1000)) + ",\\fscx100\\fscy100)";
+        tags += "\\fad(" + Math.max(1, Math.round((popEnd - T) * 1000)) + ",0)";
+        tags += "\\move(" + cx + "," + riseY + "," + cx + "," + baseYR + ",0," + Math.max(1, Math.round((popEnd - T) * 1000)) + ")";
+        events.push({ start: T, end: popEnd, tags: tags, text: colorize(part, baseCol, keyCol, hl, gi) });
       }
-      events.push({ start: P.times[i], end: endT, tags: tags, text: colorize(part, baseCol, keyCol, hl, gi) });
+      // 1b) 上顶（lift）：从 baseY 线性顶起到最终堆叠位（近似预览逐句 bump 的整组生长）；末句 finalY==baseY 无需此段
+      if (bodyEnd > popEnd && finalY !== baseYR) {
+        var durLift = bodyEnd - popEnd;
+        var tagsL = "\\an5" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
+        tagsL += "\\fscx100\\fscy100";
+        tagsL += "\\move(" + cx + "," + baseYR + "," + cx + "," + finalY + ",0," + Math.max(1, Math.round(durLift * 1000)) + ")";
+        events.push({ start: popEnd, end: bodyEnd, tags: tagsL, text: colorize(part, baseCol, keyCol, hl, gi) });
+      }
+      // 2) 收敛阶段：整句甩向侧边，旋转 90°+缩放，非末句淡出，末句留作残影
+      if (hasConv && bodyEnd < endT) {
+        var durConv = endT - P.rotStart;
+        // 与预览 renderFlowBatch 一致：收敛后整组绕「末句中心」旋转 dir*90°，
+        // 早期句被旋转成横排、沿侧边方向 fan-out（X = sideX + dir*sideScale*lineH*(n-1-i)），而非堆到同一点
+        var xTarget = Math.round(P.sideX + P.dir * P.sideScale * P.lineH * (n - 1 - i));
+        var tags2 = "\\an5" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
+        tags2 += "\\move(" + cx + "," + finalY + "," + xTarget + "," + sideY + ",0," + Math.round(P.rotDur * 1000) + ")";
+        tags2 += "\\t(0," + Math.round(P.rotDur * 1000) + ",\\frz" + rotDeg + "\\fscx" + sideScalePct + "\\fscy" + sideScalePct + ")";
+        if (!isLast) {
+          tags2 += "\\t(0," + Math.round(P.rotDur * 1000) + ",\\alpha&HFF&)";
+        } else {
+          // 末句：收敛后 50% 透明作为侧边残影，下一句开始收敛时淡出
+          var convDur = Math.round(P.rotDur * 1000);
+          if (nextRotStart != null) {
+            var fadeStart = Math.round((nextRotStart - P.rotStart) * 1000);
+            var fadeEnd = Math.round((nextRotStart + 0.4 - P.rotStart) * 1000);
+            tags2 += "\\fade(255,127,0," + convDur + "," + convDur + "," + fadeStart + "," + fadeEnd + ")";
+          } else {
+            var tailDur = Math.round(durConv * 1000);
+            tags2 += "\\fade(255,127,127," + convDur + "," + convDur + "," + tailDur + "," + tailDur + ")";
+          }
+        }
+        events.push({ start: P.rotStart, end: endT, tags: tags2, text: colorize(part, baseCol, keyCol, hl, gi) });
+      }
     }
     return events;
   }
