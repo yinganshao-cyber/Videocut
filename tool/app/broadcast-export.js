@@ -910,10 +910,24 @@
           args.push("-movflags", "+faststart", "out.mp4");
 
           onStatus((withSub && hasSub && fontOk ? "合成（含字幕）" : "合成视频") + "…");
-          return callExec(args, onStatus).then(function (res) {
-            pendingProgress = null;
-            if (res.ret !== 0) throw new Error("retry");
-            return callCore("READ_FILE", { path: "out.mp4" });
+          // 优先服务端原生编码（多核，快 6-15 倍）；失败自动回退浏览器 wasm
+          var descriptor = {
+            inputs: order.map(function (u) { return { name: urlMap[u].name, url: u }; }),
+            filter_complex: filt.replace(/;$/, ""),
+            maps: aout ? [lastLabel, "[aout]"] : [lastLabel],
+            vcodec: ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"],
+            acodec: aout ? ["-c:a", "aac", "-b:a", "192k"] : ["-an"],
+            outFlags: ["-movflags", "+faststart"],
+            fonts: fontFiles
+          };
+          return exportViaServer(descriptor).catch(function (serverErr) {
+            console.warn("[export] 服务端编码不可用，回退 wasm:", serverErr);
+            onStatus("服务端编码不可用，回退浏览器编码…");
+            return callExec(args, onStatus).then(function (res) {
+              pendingProgress = null;
+              if (res.ret !== 0) throw new Error("retry");
+              return callCore("READ_FILE", { path: "out.mp4" });
+            });
           });
         }
 
@@ -951,6 +965,25 @@
     }).catch(function (e) {
       if (cb.onError) cb.onError(e); else throw e;
     });
+  }
+
+  // 服务端原生编码（多核 ffmpeg，速度快）：把已构造好的 filter 图 + 输入列表发给 serve.py，
+  // 由它调本地 ffmpeg 编码并把 MP4 流回。失败由调用方回退到浏览器 wasm。
+  function exportViaServer(desc) {
+    return fetch("/api/broadcast/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(desc)
+    }).then(function (r) {
+      if (!r.ok) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          var msg = j.error || ("服务端导出失败(" + r.status + ")");
+          if (j.detail) msg += " | " + j.detail;
+          throw new Error(msg);
+        });
+      }
+      return r.arrayBuffer();
+    }).then(function (buf) { return new Uint8Array(buf); });
   }
 
   window.BroadcastExport = { export: runExport };

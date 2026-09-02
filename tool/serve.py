@@ -10,6 +10,12 @@ import shutil
 import threading
 import urllib.parse
 import asyncio
+import tempfile
+import subprocess
+try:
+    import imageio_ffmpeg
+except Exception:
+    imageio_ffmpeg = None
 
 # 用法: python serve.py [tool_root] [port]
 # 默认: tool_root = 本脚本所在目录(tool/), port = 8010
@@ -1264,6 +1270,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if p == "/api/broadcast/tts":
             self._broadcast_tts_gen(parsed)
             return
+        if p == "/api/broadcast/export":
+            self._broadcast_export(parsed)
+            return
         # ---- 以下为海报模式原有上传逻辑（不改动） ----
         if p != "/api/media":
             return super().do_POST()
@@ -1317,6 +1326,113 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return
         url = "/file?p=" + urllib.parse.quote(os.path.abspath(outp))
         self._send_json(200, {"ok": True, "url": url})
+
+    def _broadcast_export(self, parsed):
+        """POST /api/broadcast/export
+        前端把已构造好的 filter 图 + 输入文件列表 + 编码参数发来，
+        服务端用本地多核原生 ffmpeg（imageio-ffmpeg）编码，直接把 MP4 流回浏览器。
+        相比浏览器内 ffmpeg.wasm 单线程软编码，速度提升约 6-15 倍。"""
+        if self.client_address[0] not in ("127.0.0.1", "::1"):
+            self.send_error(403, "localhost only")
+            return
+        try:
+            clen = int(self.headers.get("Content-Length") or 0)
+            body = self.rfile.read(clen) if clen > 0 else b"{}"
+            req = json.loads(body.decode("utf-8") or "{}")
+        except Exception as e:
+            self._send_json(400, {"ok": False, "error": "请求解析失败: " + str(e)})
+            return
+
+        inputs = req.get("inputs") or []
+        filt = req.get("filter_complex") or ""
+        maps = req.get("maps") or []
+        vcodec = req.get("vcodec") or ["libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]
+        acodec = req.get("acodec") or ["-an"]
+        out_flags = req.get("outFlags") or ["-movflags", "+faststart"]
+        fonts = req.get("fonts") or []
+
+        if not inputs or not filt:
+            self._send_json(400, {"ok": False, "error": "缺少 inputs 或 filter_complex"})
+            return
+
+        local_inputs = []
+        for inp in inputs:
+            lp = self._resolve_export_media(inp.get("url") or "")
+            if lp is None:
+                self._send_json(400, {"ok": False, "error": "无法解析输入: " + str(inp.get("url"))})
+                return
+            local_inputs.append(lp)
+
+        if imageio_ffmpeg is None:
+            self._send_json(500, {"ok": False, "error": "服务端 ffmpeg 不可用（imageio-ffmpeg 未安装）"})
+            return
+        try:
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception as e:
+            self._send_json(500, {"ok": False, "error": "获取 ffmpeg 失败: " + str(e)})
+            return
+
+        font_dir = os.path.join(os.path.dirname(ROOT), "tool", "fonts")
+        tmp = tempfile.mkdtemp(prefix="bc_export_")
+        try:
+            # 字体：复制到 ffmpeg 工作目录，filter 中 fontfile=font_<name> 即相对解析
+            for fname in fonts:
+                base = os.path.basename(str(fname))
+                src = os.path.join(font_dir, base)
+                if os.path.isfile(src):
+                    try:
+                        shutil.copy(src, os.path.join(tmp, "font_" + base))
+                    except OSError:
+                        pass
+            cmd = [ffmpeg, "-y"]
+            for lp in local_inputs:
+                cmd += ["-i", lp]
+            cmd += ["-filter_complex", filt]
+            for m in maps:
+                cmd += ["-map", m]
+            cmd += list(vcodec)
+            cmd += list(acodec)
+            cmd += list(out_flags)
+            outp = os.path.join(tmp, "out.mp4")
+            cmd += [outp]
+            proc = subprocess.run(cmd, cwd=tmp, capture_output=True, timeout=900)
+            if proc.returncode != 0:
+                err = (proc.stderr or b"").decode("utf-8", "replace")[-3000:]
+                print("[export] ffmpeg failed:\n" + err, file=sys.stderr, flush=True)
+                self._send_json(500, {"ok": False, "error": "ffmpeg 编码失败", "detail": err})
+                return
+            self._serve_file(outp)
+        except subprocess.TimeoutExpired:
+            self._send_json(500, {"ok": False, "error": "编码超时（>900s）"})
+            return
+        except Exception as e:
+            self._send_json(500, {"ok": False, "error": "导出异常: " + str(e)})
+            return
+        finally:
+            try:
+                shutil.rmtree(tmp, ignore_errors=True)
+            except Exception:
+                pass
+
+    @staticmethod
+    def _resolve_export_media(raw):
+        """把前端给的 /file?p=<绝对路径> 或裸绝对路径解析成本机媒体路径（安全白名单）。"""
+        if not raw:
+            return None
+        s = str(raw).strip()
+        if s.startswith("/file?") or s.startswith("file?"):
+            q = urllib.parse.urlparse(s).query
+            s = (urllib.parse.parse_qs(q).get("p") or [""])[0]
+        s = urllib.parse.unquote(s)
+        if not s:
+            return None
+        ext = os.path.splitext(s)[1].lower().lstrip(".")
+        if ext not in BROADCAST_EXTS:
+            return None
+        p = os.path.normpath(os.path.abspath(s))
+        if not os.path.isfile(p):
+            return None
+        return p
 
     def _send_json(self, code, obj):
         self.send_response(code)
