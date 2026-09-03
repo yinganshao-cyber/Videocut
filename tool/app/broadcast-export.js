@@ -1114,11 +1114,12 @@
     var tv = templateAssTags(dz);
     var baseCol = toAssColor(dazibaoBaseColor(dz));
     var keyCol = toAssColor(dz.keyColor || "#FFD23F");
-    var rotDeg = P.dir * 90;
+    var rotDeg = -P.dir * 90;  // 与预览 rotate(dir*90) 同向：dir=+1→顺时针(\frz-90)，dir=-1→逆时针(\frz+90)
     var sideX = Math.round(P.sideX), sideY = Math.round(P.sideY), sideScalePct = Math.round(P.sideScale * 100);
     var cx = Math.round(P.cx);
-    var nextRotStart = null;
-    if (flowList[bi + 1]) { var Pn = dazibaoFlowPlanExport(flowList[bi + 1], flowList[bi + 1].style.dazibao, bi + 1, W, H); nextRotStart = Pn.rotStart; }
+    var nextRotStart = null, nextRotDur = null;
+    if (flowList[bi + 1]) { var Pn = dazibaoFlowPlanExport(flowList[bi + 1], flowList[bi + 1].style.dazibao, bi + 1, W, H); nextRotStart = Pn.rotStart; nextRotDur = Pn.rotDur; }
+    var totalDur = (S && S.duration) ? S.duration : c.end;
     var events = [];
     var hasConv = (P.rotEnd > P.rotStart);
     for (var i = 0; i < n; i++) {
@@ -1129,8 +1130,8 @@
       // 与预览 renderFlowBatch 一致：字幕从 baseY 向上生长，末句停留在 baseY
       var finalY = Math.round(P.baseY - (n - 1 - i) * P.lineH);
       var isLast = (i === n - 1);
-      // 末句残影要活到「下一句收敛完成 + 0.4s 淡出」，否则旧残影会在新一批刚收敛时突然消失
-      var endT = isLast ? (nextRotStart != null ? nextRotStart + 0.4 : c.end) : P.rotEnd;
+      // 末句残影：有下一批则活到「下一批收敛完成+淡出」；末批则活到整片结束（与预览 renderFlowResidual 末批常驻一致）
+      var endT = isLast ? (nextRotStart != null ? nextRotStart + (nextRotDur || P.rotDur) : totalDur) : P.rotEnd;
       var bodyEnd = hasConv ? Math.min(P.rotStart, endT) : endT;
       // 1) 主体阶段：先「坠入+弹跳上顶」到 baseY（与预览 flowBounce 一致），再随后续句出现被逐步顶起（lift）
       var baseYR = Math.round(P.baseY);
@@ -1152,27 +1153,31 @@
         tagsL += "\\move(" + cx + "," + baseYR + "," + cx + "," + finalY + ",0," + Math.max(1, Math.round(durLift * 1000)) + ")";
         events.push({ start: popEnd, end: bodyEnd, tags: tagsL, text: colorize(part, baseCol, keyCol, hl, gi) });
       }
-      // 2) 收敛阶段：整句甩向侧边，旋转 90°+缩放，非末句淡出，末句留作残影
+      // 2) 收敛阶段：整组绕「批次枢轴(cx,baseY)」刚性旋转 dir*90° 甩向侧边（与预览 renderFlowBatch 一致）。
+      //    预览是整组绕末句中心旋转，本实现用 \org 把旋转中心设到枢轴、并据刚性变换反解锚点，
+      //    使每句不绕自身打转、终点精确落在 (sideX + dir*sideScale*lineH*(n-1-i), sideY)。
+      //    末句残影 alpha 用 0=不透明/255=透明 约定（已实测），收敛中可见、落定 50%、下批进入时淡出。
       if (hasConv && bodyEnd < endT) {
-        var durConv = endT - P.rotStart;
-        // 与预览 renderFlowBatch 一致：收敛后整组绕「末句中心」旋转 dir*90°，
-        // 早期句被旋转成横排、沿侧边方向 fan-out（X = sideX + dir*sideScale*lineH*(n-1-i)），而非堆到同一点
         var xTarget = Math.round(P.sideX + P.dir * P.sideScale * P.lineH * (n - 1 - i));
-        var tags2 = "\\an5" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
-        tags2 += "\\move(" + cx + "," + finalY + "," + xTarget + "," + sideY + ",0," + Math.round(P.rotDur * 1000) + ")";
-        tags2 += "\\t(0," + Math.round(P.rotDur * 1000) + ",\\frz" + rotDeg + "\\fscx" + sideScalePct + "\\fscy" + sideScalePct + ")";
+        // libass：screen = org + Rot(φ)*(anchor-org)，φ 与 \frz 反向（实测 \frz-90 → 顺时针），且缩放不改变中心。
+        // 反解锚点使收敛终点的屏幕中心精确落在 (xTarget, sideY)，并绕批次枢轴(cx,baseY)刚性旋转（与预览一致）。
+        var ox = Math.round(P.cx), oy = Math.round(P.baseY);
+        var posEndX = Math.round(ox + P.dir * (sideY - oy));
+        var posEndY = Math.round(oy - P.dir * (xTarget - ox));
+        var rotMs = Math.round(P.rotDur * 1000);
+        var tags2 = "\\an5\\org(" + ox + "," + oy + ")" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
+        tags2 += "\\move(" + cx + "," + finalY + "," + posEndX + "," + posEndY + ",0," + rotMs + ")";
+        tags2 += "\\t(0," + rotMs + ",\\frz" + rotDeg + "\\fscx" + sideScalePct + "\\fscy" + sideScalePct + ")";
         if (!isLast) {
-          tags2 += "\\t(0," + Math.round(P.rotDur * 1000) + ",\\alpha&HFF&)";
+          tags2 += "\\t(0," + rotMs + ",\\alpha&HFF&)";
         } else {
-          // 末句：收敛后 50% 透明作为侧边残影，下一句开始收敛时淡出
-          var convDur = Math.round(P.rotDur * 1000);
           if (nextRotStart != null) {
             var fadeStart = Math.round((nextRotStart - P.rotStart) * 1000);
-            var fadeEnd = Math.round((nextRotStart + 0.4 - P.rotStart) * 1000);
-            tags2 += "\\fade(255,127,0," + convDur + "," + convDur + "," + fadeStart + "," + fadeEnd + ")";
+            var fadeEnd = Math.round((nextRotStart + (nextRotDur || P.rotDur) - P.rotStart) * 1000);
+            tags2 += "\\fade(0,127,255," + rotMs + "," + rotMs + "," + fadeStart + "," + fadeEnd + ")";
           } else {
-            var tailDur = Math.round(durConv * 1000);
-            tags2 += "\\fade(255,127,127," + convDur + "," + convDur + "," + tailDur + "," + tailDur + ")";
+            var tailDur = Math.round((endT - P.rotStart) * 1000);
+            tags2 += "\\fade(0,127,127," + rotMs + "," + rotMs + "," + tailDur + "," + tailDur + ")";
           }
         }
         events.push({ start: P.rotStart, end: endT, tags: tags2, text: colorize(part, baseCol, keyCol, hl, gi) });
