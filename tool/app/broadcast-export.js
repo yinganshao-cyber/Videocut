@@ -560,6 +560,38 @@
       sideY: H * FLOW_SIDE_Y, sideScale: FLOW_SIDE_SCALE
     };
   }
+  // ---- 动态流逐帧采样（与预览 renderFlowBatch 严格同公式，消除线性近似带来的飘忽/不均匀）----
+  function clampJS(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function flowEaseJS(e) { e = clampJS(e, 0, 1); return e * e * (3 - 2 * e); }
+  function flowBounceJS(e) { e = clampJS(e, 0, 1); return e < 0.6 ? (0.6 + 0.8 * e) : (1.08 - 0.2 * (e - 0.6)); }
+  function assAlphaHex(op) { var v = Math.max(0, Math.min(255, Math.round(op))); var h = v.toString(16).toUpperCase(); return h.length < 2 ? ("0" + h) : h; }
+  // 预览 renderFlowBatch 的精确逐帧采样：返回某句 i 在时刻 t 的屏幕中心/缩放/旋转/透明度。
+  // 约定：x/y 屏幕中心(px)；scale 字形缩放(1=原大)；rot 为 CSS 顺时针角度(度)；
+  //       alpha 透明度 0..255（ASS 约定：0=不透明，255=透明）。
+  function flowSample(P, i, t) {
+    var n = P.n, cx = P.cx, baseY = P.baseY, lineH = P.lineH, sideX = P.sideX, sideY = P.sideY,
+        sideScale = P.sideScale, dir = P.dir, rotStart = P.rotStart, rotDur = P.rotDur, pushDur = P.pushDur, rise = P.rise;
+    var d_j = (n - 1 - i) * lineH;
+    var e = clampJS((t - P.times[i]) / pushDur, 0, 1);
+    var x = cx, y = baseY + (1 - e) * rise, scale = flowBounceJS(e), rot = 0, alpha = 0;
+    // 逐句上顶（staircase：仅当后续句登场时抬升，预览 flowLift）
+    var lift = 0;
+    for (var k = i + 1; k < n; k++) lift += clampJS((t - P.times[k]) / pushDur, 0, 1);
+    y = baseY - lineH * lift + (1 - e) * rise;
+    if (t >= rotStart) {
+      var E = flowEaseJS(clampJS((t - rotStart) / rotDur, 0, 1));   // 缓动（smoothstep），与预览一致
+      var th = dir * 90 * E;                                        // CSS 顺时针角度
+      var thRad = th * Math.PI / 180;
+      var s = 1 - (1 - sideScale) * E;
+      // 整组绕枢轴(cx,baseY)刚性变换：rot(pivot→anchor) + 平移到侧边 + 缩放
+      x = cx + s * d_j * Math.sin(thRad) + (sideX - cx) * E;
+      y = baseY - s * d_j * Math.cos(thRad) + (sideY - baseY) * E;
+      rot = th; scale = s;
+      if (i === n - 1) alpha = 0;                                  // 末句收敛后保持不透明（残影逻辑接管 50%）
+      else alpha = clampJS(E * 1.6, 0, 1) * 255;                    // 非末句随收敛淡出
+    }
+    return { x: x, y: y, scale: scale, rot: rot, alpha: alpha };
+  }
   function flowEaseExpr(Eexpr) { return "(" + Eexpr + "*" + Eexpr + "*(3-2*(" + Eexpr + ")))"; }
   // 单条动态流 drawtext（x/y/fontsize/alpha 均为时间表达式，与预览逐帧对应）
   function drawtextFlow(o) {
@@ -1114,74 +1146,82 @@
     var tv = templateAssTags(dz);
     var baseCol = toAssColor(dazibaoBaseColor(dz));
     var keyCol = toAssColor(dz.keyColor || "#FFD23F");
-    var rotDeg = -P.dir * 90;  // 与预览 rotate(dir*90) 同向：dir=+1→顺时针(\frz-90)，dir=-1→逆时针(\frz+90)
-    var sideX = Math.round(P.sideX), sideY = Math.round(P.sideY), sideScalePct = Math.round(P.sideScale * 100);
-    var cx = Math.round(P.cx);
-    var nextRotStart = null, nextRotDur = null;
-    if (flowList[bi + 1]) { var Pn = dazibaoFlowPlanExport(flowList[bi + 1], flowList[bi + 1].style.dazibao, bi + 1, W, H); nextRotStart = Pn.rotStart; nextRotDur = Pn.rotDur; }
     var totalDur = (S && S.duration) ? S.duration : c.end;
     var events = [];
     var hasConv = (P.rotEnd > P.rotStart);
+    // 逐句：用预览 renderFlowBatch 的精确逐帧公式在「运动拐点」采样，段内静态定位
+    // —— 不再用线性 \move+\frz+\org（那会画出螺旋而非刚性弧，导致飘忽）。
     for (var i = 0; i < n; i++) {
       var part = seg.parts[i]; if (!part) continue;
       var gi = seg.starts[i] || 0;
-      var fs = Math.round(P.segFs[i]);
-      var T = P.times[i];
-      // 与预览 renderFlowBatch 一致：字幕从 baseY 向上生长，末句停留在 baseY
-      var finalY = Math.round(P.baseY - (n - 1 - i) * P.lineH);
+      var fsBase = Math.round(P.segFs[i]);
       var isLast = (i === n - 1);
-      // 末句残影：有下一批则活到「下一批收敛完成+淡出」；末批则活到整片结束（与预览 renderFlowResidual 末批常驻一致）
-      var endT = isLast ? (nextRotStart != null ? nextRotStart + (nextRotDur || P.rotDur) : totalDur) : P.rotEnd;
-      var bodyEnd = hasConv ? Math.min(P.rotStart, endT) : endT;
-      // 1) 主体阶段：先「坠入+弹跳上顶」到 baseY（与预览 flowBounce 一致），再随后续句出现被逐步顶起（lift）
-      var baseYR = Math.round(P.baseY);
-      var riseY = Math.round(P.baseY + P.rise);
-      var popEnd = Math.min(bodyEnd, T + P.pushDur);
-      if (popEnd > T) {
-        var tags = "\\an5" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
-        tags += "\\fscx60\\fscy60";
-        tags += "\\t(0," + Math.max(1, Math.round((popEnd - T) * 1000)) + ",\\fscx100\\fscy100)";
-        tags += "\\fad(" + Math.max(1, Math.round((popEnd - T) * 1000)) + ",0)";
-        tags += "\\move(" + cx + "," + riseY + "," + cx + "," + baseYR + ",0," + Math.max(1, Math.round((popEnd - T) * 1000)) + ")";
-        events.push({ start: T, end: popEnd, tags: tags, text: colorize(part, baseCol, keyCol, hl, gi) });
+      var lifeEnd = isLast ? c.end : P.rotEnd;
+      // 均匀细采样：把预览逐帧曲线烤成密集关键帧（25fps），段内用 \move(A→B) 在两真曲线点间
+      // 线性插值 —— 整条运动即「真曲线上的密折线」，足够密即丝滑，告别旧版「静态中点 hold-and-snap」卡顿。
+      var t0 = P.times[i], t1 = lifeEnd, step = 0.04;
+      var raw = [];
+      for (var tt = t0; tt < t1 - 1e-9; tt += step) raw.push(tt);
+      raw.push(t1);
+      var seen = {}, tlist = [];
+      raw.forEach(function (t) { var key = Math.round(t * 1000); if (!seen[key]) { seen[key] = 1; tlist.push(t); } });
+      function posOf(tr) { return { x: Math.round(tr.x), y: Math.round(tr.y), sc: Math.round(tr.scale * 100), rot: -tr.rot, al: tr.alpha }; }
+      function mkEvent(ta, tb, a, b) {
+        var durMs = Math.max(1, Math.round((tb - ta) * 1000));
+        var tags = "\\an5" + baseSubTags(fam, fsBase, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
+        tags += "\\move(" + a.x + "," + a.y + "," + b.x + "," + b.y + ",0," + durMs + ")";
+        tags += "\\frz" + a.rot.toFixed(2) + "\\fscx" + a.sc + "\\fscy" + a.sc;
+        tags += "\\t(0," + durMs + ",\\frz" + b.rot.toFixed(2) + "\\fscx" + b.sc + "\\fscy" + b.sc + ")";
+        tags += "\\alpha&H" + assAlphaHex(a.al) + "&";
+        if (Math.abs(b.al - a.al) > 0.5) tags += "\\t(0," + durMs + ",\\alpha&H" + assAlphaHex(b.al) + "&)";
+        return { start: ta, end: tb, tags: tags, text: colorize(part, baseCol, keyCol, hl, gi), _p: b };
       }
-      // 1b) 上顶（lift）：从 baseY 线性顶起到最终堆叠位（近似预览逐句 bump 的整组生长）；末句 finalY==baseY 无需此段
-      if (bodyEnd > popEnd && finalY !== baseYR) {
-        var durLift = bodyEnd - popEnd;
-        var tagsL = "\\an5" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
-        tagsL += "\\fscx100\\fscy100";
-        tagsL += "\\move(" + cx + "," + baseYR + "," + cx + "," + finalY + ",0," + Math.max(1, Math.round(durLift * 1000)) + ")";
-        events.push({ start: popEnd, end: bodyEnd, tags: tagsL, text: colorize(part, baseCol, keyCol, hl, gi) });
-      }
-      // 2) 收敛阶段：整组绕「批次枢轴(cx,baseY)」刚性旋转 dir*90° 甩向侧边（与预览 renderFlowBatch 一致）。
-      //    预览是整组绕末句中心旋转，本实现用 \org 把旋转中心设到枢轴、并据刚性变换反解锚点，
-      //    使每句不绕自身打转、终点精确落在 (sideX + dir*sideScale*lineH*(n-1-i), sideY)。
-      //    末句残影 alpha 用 0=不透明/255=透明 约定（已实测），收敛中可见、落定 50%、下批进入时淡出。
-      if (hasConv && bodyEnd < endT) {
-        var xTarget = Math.round(P.sideX + P.dir * P.sideScale * P.lineH * (n - 1 - i));
-        // libass：screen = org + Rot(φ)*(anchor-org)，φ 与 \frz 反向（实测 \frz-90 → 顺时针），且缩放不改变中心。
-        // 反解锚点使收敛终点的屏幕中心精确落在 (xTarget, sideY)，并绕批次枢轴(cx,baseY)刚性旋转（与预览一致）。
-        var ox = Math.round(P.cx), oy = Math.round(P.baseY);
-        var posEndX = Math.round(ox + P.dir * (sideY - oy));
-        var posEndY = Math.round(oy - P.dir * (xTarget - ox));
-        var rotMs = Math.round(P.rotDur * 1000);
-        var tags2 = "\\an5\\org(" + ox + "," + oy + ")" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
-        tags2 += "\\move(" + cx + "," + finalY + "," + posEndX + "," + posEndY + ",0," + rotMs + ")";
-        tags2 += "\\t(0," + rotMs + ",\\frz" + rotDeg + "\\fscx" + sideScalePct + "\\fscy" + sideScalePct + ")";
-        if (!isLast) {
-          tags2 += "\\t(0," + rotMs + ",\\alpha&HFF&)";
-        } else {
-          if (nextRotStart != null) {
-            var fadeStart = Math.round((nextRotStart - P.rotStart) * 1000);
-            var fadeEnd = Math.round((nextRotStart + (nextRotDur || P.rotDur) - P.rotStart) * 1000);
-            tags2 += "\\fade(0,127,255," + rotMs + "," + rotMs + "," + fadeStart + "," + fadeEnd + ")";
-          } else {
-            var tailDur = Math.round((endT - P.rotStart) * 1000);
-            tags2 += "\\fade(0,127,127," + rotMs + "," + rotMs + "," + tailDur + "," + tailDur + ")";
-          }
+      var cur = null;
+      for (var s = 0; s < tlist.length - 1; s++) {
+        var ta = tlist[s], tb = tlist[s + 1];
+        if (!(tb > ta)) continue;
+        var a = posOf(flowSample(P, i, ta)), b = posOf(flowSample(P, i, tb));
+        var staticSeg = (Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.rot - b.rot) < 0.3 && Math.abs(a.sc - b.sc) < 1 && Math.abs(a.al - b.al) < 1);
+        // 静止段并入上一事件延长 hold（削减事件数）；运动段各自保留以保证曲线平滑
+        if (cur && staticSeg && Math.abs(cur._p.x - b.x) < 1 && Math.abs(cur._p.y - b.y) < 1 && Math.abs(cur._p.rot - b.rot) < 0.3 && Math.abs(cur._p.sc - b.sc) < 1 && Math.abs(cur._p.al - b.al) < 1) {
+          cur.end = tb; cur._p = b; continue;
         }
-        events.push({ start: P.rotStart, end: endT, tags: tags2, text: colorize(part, baseCol, keyCol, hl, gi) });
+        if (cur) events.push(cur);
+        cur = mkEvent(ta, tb, a, b);
       }
+      if (cur) events.push(cur);
+    }
+    // 残影：每批次末句收敛后停在侧边(50%透明)，下一批开始收敛时淡出（与预览 renderFlowResidual 一致）
+    for (var m = 0; m < flowList.length; m++) {
+      var cm = flowList[m], Pm = dazibaoFlowPlanExport(cm, cm.style.dazibao, m, W, H);
+      if (!Pm.n) continue;
+      var nx = flowList[m + 1];
+      var Pn = nx ? dazibaoFlowPlanExport(nx, nx.style.dazibao, m + 1, W, H) : null;
+      var resStart = cm.end, resEnd = Pn ? Pn.rotEnd : totalDur;
+      if (resEnd <= resStart) continue;
+      var li = Pm.n - 1;
+      var lseg = dazibaoSegments(cm.text, cm.style.dazibao);
+      var lp = lseg.parts[li]; if (!lp) continue;
+      var lgi = lseg.starts[li] || 0;
+      var lfs = Math.round(Pm.segFs[li]);
+      var dm = cm.style.dazibao;
+      var lhl = highlightSet(cm.text, dm.keyText);
+      var lfam = firstFamily(cm.style && cm.style.fontFamily) || "Noto Sans SC";
+      var ltv = templateAssTags(dm);
+      var lbase = toAssColor(dazibaoBaseColor(dm)), lkey = toAssColor(dm.keyColor || "#FFD23F");
+      var sideXr = Math.round(Pm.sideX), sideYr = Math.round(Pm.sideY);
+      var rotR = -Pm.dir * 90, scR = Math.round(Pm.sideScale * 100);
+      var tagsR = "\\an5\\pos(" + sideXr + "," + sideYr + ")" + baseSubTags(lfam, lfs, lbase, ltv.bord, ltv.bordColor, ltv.shad, ltv.shadColor, true);
+      tagsR += "\\frz" + rotR.toFixed(2) + "\\fscx" + scR + "\\fscy" + scR;
+      if (Pn) {
+        var holdMs = Math.max(0, Math.round((Pn.rotStart - resStart) * 1000));
+        var fadeMs = Math.max(holdMs, Math.round((Pn.rotStart + Pn.rotDur - resStart) * 1000));
+        var endMs = Math.max(fadeMs, Math.round((resEnd - resStart) * 1000));
+        tagsR += "\\fade(127,127,255,0," + holdMs + "," + fadeMs + "," + endMs + ")";
+      } else {
+        tagsR += "\\alpha&H7F&";
+      }
+      events.push({ start: resStart, end: resEnd, tags: tagsR, text: colorize(lp, lbase, lkey, lhl, lgi) });
     }
     return events;
   }
