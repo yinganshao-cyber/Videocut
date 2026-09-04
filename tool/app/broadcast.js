@@ -26,6 +26,45 @@
   var ZOOM_MAX = 1.15;    // 缩放运镜：最大放大倍数
   var EFFECT_DEFAULT_DUR = 0.5;  // 出现/退出效果默认时长（秒），可在属性面板按片段覆盖
 
+  // ---- 片段间转场（2026-09-05：取代视频/图片的「出现/退出效果」转场方式）----
+  // 写在当前片段上，表示「此片段 → 下一片段」的衔接。导出用 ffmpeg xfade；预览用 CSS 近似。
+  var TRANSITIONS = [
+    { v: "none", t: "无（硬切）" },
+    { v: "fade", t: "淡入淡出" },
+    { v: "fadeblack", t: "黑场过渡" },
+    { v: "fadewhite", t: "白场过渡" },
+    { v: "dissolve", t: "溶解" },
+    { v: "wipeleft", t: "向左擦除" },
+    { v: "wiperight", t: "向右擦除" },
+    { v: "wipeup", t: "向上擦除" },
+    { v: "wipedown", t: "向下擦除" },
+    { v: "slideleft", t: "左滑入" },
+    { v: "slideright", t: "右滑入" },
+    { v: "slideup", t: "上滑入" },
+    { v: "slidedown", t: "下滑入" },
+    { v: "circleopen", t: "圆形展开" },
+    { v: "circleclose", t: "圆形收缩" },
+    { v: "radial", t: "径向旋转" },
+    { v: "smoothleft", t: "平滑左擦" },
+    { v: "smoothright", t: "平滑右擦" },
+    { v: "smoothup", t: "平滑上擦" },
+    { v: "smoothdown", t: "平滑下擦" }
+  ];
+  var TRANS_DEFAULT_DUR = 0.5;
+  // 取片段到下一片段的转场参数；无/类型无效返回 null。dur 夹在 [0.1, 3] 且不超过两侧片段时长的一半
+  function transOf(S, clip) {
+    if (!clip || !clip.transition || !clip.transition.type || clip.transition.type === "none") return null;
+    var list = (S && S.tracks && S.tracks.video) || [];
+    var k = list.indexOf(clip);
+    if (k < 0 || k >= list.length - 1) return null;
+    var d = Math.max(0.1, Math.min(3, parseFloat(clip.transition.dur) || TRANS_DEFAULT_DUR));
+    d = Math.min(d, (list[k].end - list[k].start) * 0.5, (list[k + 1].end - list[k + 1].start) * 0.5);
+    return { type: clip.transition.type, dur: Math.max(0.1, d), next: list[k + 1] };
+  }
+  function transOpts(sel) {
+    return TRANSITIONS.map(function (e) { return '<option value="' + e.v + '"' + (e.v === sel ? " selected" : "") + ">" + e.t + "</option>"; }).join("");
+  }
+
   // 取运镜「出现」配对 [from, to]（0=顶/左对齐，1=底/右对齐）。无该轴效果返回 null。
   function _zoomPair(eff) {
     if (eff === "zoom-in") return [1, ZOOM_MAX];
@@ -119,7 +158,9 @@
   /* ---------------- DOM ---------------- */
   var $ = function (id) { return document.getElementById(id); };
   var stage = $("stage"), baseLayer = $("baseLayer"), baseVideo = $("baseVideo"),
-      baseImage = $("baseImage"), overlayLayer = $("overlayLayer"), canvasHint = $("canvasHint");
+      baseImage = $("baseImage"), overlayLayer = $("overlayLayer"), canvasHint = $("canvasHint"),
+      transLayer = $("transLayer"), transMedia = $("transMedia"), transVideo = $("transVideo"),
+      transImage = $("transImage"), transFlash = $("transFlash");
   var audioEl = document.createElement("audio"), voiceEl = document.createElement("audio");
   audioEl.style.display = "none"; voiceEl.style.display = "none"; document.body.appendChild(audioEl); document.body.appendChild(voiceEl);
   var tracksEl = $("tracks"), rulerEl = $("ruler"), scrollArea = $("scrollArea"),
@@ -674,14 +715,160 @@
   }
 
   var curBaseSrc = "";
+  // 计算某视频/图片片段在时间轴 t 的源偏移（xfade 语义：若上一片段→本片段有转场，
+  // 本片段内容提前 dur 进场，源偏移整体 +dur；与导出 xfade 消耗本片段头部 dur 秒严格一致）
+  function videoSrcOffset(clip, t) {
+    var off = t - clip.start; if (!(off >= 0)) off = 0;
+    var list = S.tracks.video, k = list.indexOf(clip);
+    if (k > 0) {
+      var tr = transOf(S, list[k - 1]);
+      if (tr) off += tr.dur;
+    }
+    return off;
+  }
+  // ---- 片段间转场叠层：转场窗口内把「下一片段」铺在底片之上，按类型做 CSS 近似（与导出 xfade 一一对应）----
+  function updateTransitionLayer(trans, p, elapsed) {
+    if (!transLayer) return;
+    if (!trans || !(p >= 0) || p >= 1) {
+      transLayer.style.display = "none";
+      if (transVideo && !transVideo.paused) transVideo.pause();
+      return;
+    }
+    transLayer.style.display = "block";
+    var nx = trans.next;
+    var media = transImage;
+    if (nx.kind === "video") {
+      if (transVideo.getAttribute("src") !== nx.src) { transVideo.pause(); transVideo.src = nx.src; transVideo.load(); }
+      transImage.style.display = "none"; transVideo.style.display = "block"; media = transVideo;
+      var off = Math.max(0, elapsed);
+      if (S.playing) {
+        if (transVideo.paused) {
+          if (transVideo.readyState >= 1) { try { transVideo.currentTime = off; } catch (e) {} transVideo.play().catch(function () {}); }
+        } else if (Math.abs((transVideo.currentTime || 0) - off) > 0.4) {
+          try { transVideo.currentTime = off; } catch (e) {}
+        }
+      } else {
+        if (!transVideo.paused) transVideo.pause();
+        try { transVideo.currentTime = off; } catch (e) {}
+      }
+    } else {
+      if (transVideo.getAttribute("src")) { transVideo.pause(); transVideo.removeAttribute("src"); transVideo.load(); }
+      transVideo.style.display = "none";
+      transImage.style.display = "block"; media = transImage;
+      if (transImage.getAttribute("src") !== nx.src) transImage.src = nx.src;
+    }
+    // 下一片段自身的取景变换（位置/缩放；出现/退出效果已废弃，不会读到）
+    applyEffect(media, nx, nx.start + elapsed + trans.dur, SW, SH);
+    // 类型近似（导出侧为同名 ffmpeg xfade）
+    var p2 = clamp(p, 0, 1), pc = p2 * 100;
+    transMedia.style.opacity = 1; transMedia.style.transform = "none"; transMedia.style.clipPath = "none";
+    transMedia.style.webkitMaskImage = "none"; transMedia.style.maskImage = "none";
+    transFlash.style.opacity = 0; transFlash.style.background = "transparent";
+    switch (trans.type) {
+      case "fade": case "dissolve":
+        transMedia.style.opacity = p2; break;
+      case "fadeblack":
+        transFlash.style.background = "#000"; transFlash.style.opacity = 1 - Math.abs(1 - 2 * p2); break;
+      case "fadewhite":
+        transFlash.style.background = "#fff"; transFlash.style.opacity = 1 - Math.abs(1 - 2 * p2); break;
+      case "wipeleft":  transMedia.style.clipPath = "inset(0 0 0 " + (100 - pc) + "%)"; break;
+      case "wiperight": transMedia.style.clipPath = "inset(0 " + (100 - pc) + "% 0 0)"; break;
+      case "wipeup":    transMedia.style.clipPath = "inset(0 0 " + (100 - pc) + "% 0)"; break;
+      case "wipedown":  transMedia.style.clipPath = "inset(" + (100 - pc) + "% 0 0 0)"; break;
+      case "slideleft":  transMedia.style.transform = "translateX(" + (100 - pc) + "%)"; break;
+      case "slideright": transMedia.style.transform = "translateX(-" + (100 - pc) + "%)"; break;
+      case "slideup":    transMedia.style.transform = "translateY(" + (100 - pc) + "%)"; break;
+      case "slidedown":  transMedia.style.transform = "translateY(-" + (100 - pc) + "%)"; break;
+      case "circleopen": case "radial":
+        // 圆形展开：后段在**逐渐变大的圆内**显现（与 xfade circleopen 一致）
+        transMedia.style.clipPath = "circle(" + (p2 * 75) + "% at 50% 50%)"; break;
+      case "circleclose":
+        // 圆形收缩：**前段收缩成圆、后段从四周涌入**（xfade 实测：圆内=A、圆外=B）。
+        // 因此不能用 clipPath（那是"圆内显示后段"，方向正好相反），要用 mask 把后段的圆内区域挖空、露出底片上的前段。
+        var _mr = Math.max(0, (1 - p2) * 100);
+        var _mk = "radial-gradient(circle farthest-corner at 50% 50%, transparent " + _mr + "%, black " + _mr + "%)";
+        transMedia.style.webkitMaskImage = _mk; transMedia.style.maskImage = _mk; break;
+      case "smoothleft":  transMedia.style.clipPath = "inset(0 0 0 " + (100 - pc) + "%)"; break;
+      case "smoothright": transMedia.style.clipPath = "inset(0 " + (100 - pc) + "% 0 0)"; break;
+      case "smoothup":    transMedia.style.clipPath = "inset(0 0 " + (100 - pc) + "% 0)"; break;
+      case "smoothdown":  transMedia.style.clipPath = "inset(" + (100 - pc) + "% 0 0 0)"; break;
+      default:
+        transMedia.style.opacity = p2;
+    }
+  }
+  // 转场收尾保持：转场窗口已结束、主画面尚未就绪时，叠层继续满屏显示「下一片段」（转场已完成态），防闪帧
+  function holdTransitionLayer(trans, srcOff) {
+    if (!transLayer) return;
+    transLayer.style.display = "block";
+    var nx = trans.next;
+    var media = transImage;
+    if (nx.kind === "video") {
+      if (transVideo.getAttribute("src") !== nx.src) { transVideo.pause(); transVideo.src = nx.src; transVideo.load(); }
+      transImage.style.display = "none"; transVideo.style.display = "block"; media = transVideo;
+      var off = Math.max(0, srcOff);
+      if (S.playing) {
+        if (transVideo.paused) {
+          if (transVideo.readyState >= 1) { try { transVideo.currentTime = off; } catch (e) {} transVideo.play().catch(function () {}); }
+        } else if (Math.abs((transVideo.currentTime || 0) - off) > 0.4) {
+          try { transVideo.currentTime = off; } catch (e) {}
+        }
+      } else {
+        if (!transVideo.paused) transVideo.pause();
+        try { transVideo.currentTime = off; } catch (e) {}
+      }
+    } else {
+      transVideo.style.display = "none";
+      transImage.style.display = "block"; media = transImage;
+      if (transImage.getAttribute("src") !== nx.src) transImage.src = nx.src;
+    }
+    applyEffect(media, nx, nx.start + srcOff, SW, SH);
+    // 转场已完成：满屏正常显示，不带任何过渡状态
+    transMedia.style.opacity = 1; transMedia.style.transform = "none"; transMedia.style.clipPath = "none";
+    transMedia.style.webkitMaskImage = "none"; transMedia.style.maskImage = "none";
+    transFlash.style.opacity = 0; transFlash.style.background = "transparent";
+  }
+  // 预载下一片段的转场媒体：片段 A 激活期间就提前加载 B——转场窗口通常只有零点几秒，
+  // 现载现放来不及解码，表现为「转场不生效」+ 主线程解码卡顿；提前预载后窗口一开即可显示，
+  // 且同一 URL 已进 HTTP 缓存，边界处 baseVideo 切换源也更快。
+  function prepareTransitionMedia(trans) {
+    if (!trans || !transLayer) return;
+    var nx = trans.next;
+    if (nx.kind === "video") {
+      if (transVideo.getAttribute("src") !== nx.src) { transVideo.pause(); transVideo.src = nx.src; transVideo.load(); }
+    } else {
+      if (transImage.getAttribute("src") !== nx.src) transImage.src = nx.src;
+    }
+  }
   function renderCanvasAt(t) {
     // ---- 视频/图片 主画面 ----
     var vclip = activeClip("video", t);
+    // ---- 片段间转场窗口：当前片段结尾 dur 秒内，下一片段提前进场（与导出 xfade 重叠一致）----
+    var trans = vclip ? transOf(S, vclip) : null;
+    var inTrans = false, winStart = 0;
+    if (trans && t >= vclip.end - trans.dur && t < vclip.end) { inTrans = true; winStart = vclip.end - trans.dur; }
+    // ---- 转场收尾防闪帧：B 已成为当前片段，但主画面（baseVideo/baseImage）尚未加载/seek 完成，
+    //      继续用转场叠层满屏显示 B，主画面就绪后的下一次渲染自动撤掉（避免黑帧/旧帧闪现）----
+    var holdTrans = null, holdOff = 0;
+    if (!inTrans && vclip) {
+      var _vl = S.tracks.video, _vk = _vl.indexOf(vclip);
+      if (_vk > 0) {
+        var _itr = transOf(S, _vl[_vk - 1]);
+        if (_itr) {
+          var _ready = (vclip.kind === "video")
+            ? (curBaseSrc === vclip.src && baseVideo.readyState >= 2 && !baseVideo.seeking)
+            : (curBaseSrc === vclip.src && baseImage.complete && baseImage.naturalWidth > 0);
+          if (!_ready) { holdTrans = _itr; holdOff = videoSrcOffset(vclip, t); }
+        }
+      }
+    }
+    if (inTrans) updateTransitionLayer(trans, (t - winStart) / trans.dur, t - winStart);
+    else if (holdTrans) holdTransitionLayer(holdTrans, holdOff);
+    else { updateTransitionLayer(null, 0, 0); prepareTransitionMedia(trans); }
     if (vclip) {
       canvasHint.style.display = "none"; stage.classList.remove("empty");
       if (vclip.kind === "video") {
         baseImage.style.display = "none"; baseVideo.style.display = "block";
-        var voff = t - vclip.start; if (!(voff >= 0)) voff = 0;
+        var voff = videoSrcOffset(vclip, t); if (!(voff >= 0)) voff = 0;
         var vSrcChanged = (curBaseSrc !== vclip.src);
         if (vSrcChanged) {
           if (baseVideo._onReady) { try { baseVideo.removeEventListener("loadedmetadata", baseVideo._onReady); } catch (e) {} }
@@ -691,6 +878,12 @@
           baseVideo._onReady = function () {
             try { if (isFinite(baseVideo._want)) baseVideo.currentTime = baseVideo._want; } catch (e) {}
             baseVideo._want = null;
+            // seek 完成后重绘一次：撤掉「转场收尾保持」叠层（暂停态没有渲染循环驱动）
+            var _onSeeked = function () {
+              baseVideo.removeEventListener("seeked", _onSeeked);
+              try { renderCanvasAt(S.playhead); } catch (e2) {}
+            };
+            baseVideo.addEventListener("seeked", _onSeeked);
             if (S.playing) baseVideo.play().catch(function () {});
           };
           baseVideo.addEventListener("loadedmetadata", baseVideo._onReady);
@@ -710,7 +903,11 @@
         applyEffect(baseVideo, vclip, t, SW, SH);
       } else {
         baseVideo.style.display = "none"; baseImage.style.display = "block";
-        if (curBaseSrc !== vclip.src) { baseImage.src = vclip.src; curBaseSrc = vclip.src; }
+        if (curBaseSrc !== vclip.src) {
+          // 加载完成后重绘一次：撤掉「转场收尾保持」叠层（curBaseSrc 已更新，不会循环触发）
+          baseImage.onload = function () { try { renderCanvasAt(S.playhead); } catch (e2) {} };
+          baseImage.src = vclip.src; curBaseSrc = vclip.src;
+        }
         applyEffect(baseImage, vclip, t, SW, SH);
       }
     } else {
@@ -1272,9 +1469,20 @@
       h += '<div class="row"><label>水平位置 <span class="mini" id="pXV">' + (c.transform.x || 0).toFixed(2) + '</span></label><input type="range" id="pX" min="-0.5" max="0.5" step="0.01" value="' + (c.transform.x || 0) + '"></div>';
       h += '<div class="row"><label>垂直位置 <span class="mini" id="pYV">' + (c.transform.y || 0).toFixed(2) + '</span></label><input type="range" id="pY" min="-0.5" max="0.5" step="0.01" value="' + (c.transform.y || 0) + '"></div>';
       h += '<div class="row"><label>缩放 <span class="mini" id="pScaleV">' + (c.transform.scale || 1).toFixed(2) + '</span></label><input type="range" id="pScale" min="1" max="3" step="0.05" value="' + (c.transform.scale || 1) + '"></div>';
+      // 片段间转场：直接在此片段上选择「到下一片段」的转场效果与时长（2026-09-05 取代出现/退出效果方式）
+      var _vlist = S.tracks.video, _vi = _vlist.indexOf(c);
+      if (!c.transition) c.transition = { type: "none", dur: TRANS_DEFAULT_DUR };
+      if (_vi >= 0 && _vi < _vlist.length - 1) {
+        var _nx = _vlist[_vi + 1];
+        h += '<div class="row two"><div><label>转场（到下一片段）</label><select id="pTrans">' + transOpts(c.transition.type) + '</select></div>' +
+             '<div><label>转场时长(秒)</label><input type="number" id="pTransDur" step="0.05" min="0.1" max="3" value="' + ((c.transition.dur != null ? c.transition.dur : TRANS_DEFAULT_DUR)).toFixed(2) + '" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"></div></div>';
+        h += '<div class="mini" style="margin:-4px 0 8px;color:var(--muted-2)">转场发生在本片段结尾与「' + escHtml((_nx.label || _nx.kind || "下一片段") + "") + '」开头之间（两片段重叠过渡，总时长不变）。最后一个片段不需要设置。</div>';
+      } else {
+        h += '<div class="mini" style="margin:-4px 0 8px;color:var(--muted-2)">这是最后一个视频/图片片段，没有下一片段，无需转场。</div>';
+      }
     }
-    // 动态流已用「逐句弹跳 + 整组旋转甩边」接管进出场，片段级出现/退出效果不再被读取，故隐藏
-    if (!isFlowClip(c)) {
+    // 字幕保留原有出现/退出效果（视频/图片已改用「转场到下一片段」，不再读取这两个效果）
+    if (c.track === "subtitle" && !isFlowClip(c)) {
     h += '<div class="row two"><div><label>出现效果</label><select id="pIn">' + effectOpts(c.effectIn) + '</select></div><div><label>退出效果</label><select id="pOut">' + effectOpts(c.effectOut) + '</select></div></div>';
     h += '<div class="row two"><div><label>出现时长(秒) <span class="mini" id="pInDurV">' + ((c.effectInDur != null ? c.effectInDur : 0.5).toFixed(2)) + '</span></label><input type="number" id="pInDur" step="0.05" min="0.05" max="5" value="' + (c.effectInDur != null ? c.effectInDur : 0.5).toFixed(2) + '" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"></div><div><label>退出时长(秒) <span class="mini" id="pOutDurV">' + ((c.effectOutDur != null ? c.effectOutDur : 0.5).toFixed(2)) + '</span></label><input type="number" id="pOutDur" step="0.05" min="0.05" max="5" value="' + (c.effectOutDur != null ? c.effectOutDur : 0.5).toFixed(2) + '" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"></div></div>';
     }
@@ -1290,6 +1498,12 @@
   function escAttr(s) { return String(s || "").replace(/"/g, "&quot;"); }
   function bindProps(c) {
     var pLabel = $("pLabel"); if (pLabel) pLabel.oninput = function () { c.label = pLabel.value; renderTimeline(); };
+    if (c.track === "video") {
+      // 片段间转场设置
+      if (!c.transition) c.transition = { type: "none", dur: TRANS_DEFAULT_DUR };
+      var pTrans = $("pTrans"); if (pTrans) pTrans.onchange = function () { c.transition.type = pTrans.value; renderCanvasAt(S.playhead); scheduleAutoSave(); };
+      var pTransDur = $("pTransDur"); if (pTransDur) pTransDur.onchange = function () { var v = parseFloat(pTransDur.value); if (isFinite(v)) { c.transition.dur = Math.max(0.1, Math.min(3, v)); renderCanvasAt(S.playhead); scheduleAutoSave(); } };
+    }
     if (c.track === "subtitle") {
       var pText = $("pText"); if (pText) pText.oninput = function () { c.text = pText.value; renderTimeline(); };
       var pFont = $("pFont"); if (pFont) pFont.oninput = function () { c.style.font = parseFloat(pFont.value); $("pFontV").textContent = parseFloat(pFont.value).toFixed(3); renderSubtitle(S.playhead); };
@@ -1367,8 +1581,14 @@
       h += '<div class="row"><label>水平位置 <span class="mini" id="bXV">' + x0.toFixed(2) + '</span></label><input type="range" id="bX" min="-0.5" max="0.5" step="0.01" value="' + x0 + '"></div>';
       h += '<div class="row"><label>垂直位置 <span class="mini" id="bYV">' + y0.toFixed(2) + '</span></label><input type="range" id="bY" min="-0.5" max="0.5" step="0.01" value="' + y0 + '"></div>';
       h += '<div class="row"><label>缩放 <span class="mini" id="bScaleV">' + s0.toFixed(2) + '</span></label><input type="range" id="bScale" min="1" max="3" step="0.05" value="' + s0 + '"></div>';
-      h += '<div class="row two"><div><label>出现效果</label><select id="bIn">' + effectOpts(primary.effectIn) + '</select></div><div><label>退出效果</label><select id="bOut">' + effectOpts(primary.effectOut) + '</select></div></div>';
-      h += '<div class="row two"><div><label>出现时长(秒) <span class="mini" id="bInDurV">' + ((primary.effectInDur != null ? primary.effectInDur : 0.5).toFixed(2)) + '</span></label><input type="number" id="bInDur" step="0.05" min="0.05" max="5" value="' + (primary.effectInDur != null ? primary.effectInDur : 0.5).toFixed(2) + '" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"></div><div><label>退出时长(秒) <span class="mini" id="bOutDurV">' + ((primary.effectOutDur != null ? primary.effectOutDur : 0.5).toFixed(2)) + '</span></label><input type="number" id="bOutDur" step="0.05" min="0.05" max="5" value="' + (primary.effectOutDur != null ? primary.effectOutDur : 0.5).toFixed(2) + '" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"></div></div>';
+      // 批量转场：统一设置本轨所有「有下一片段」片段的转场效果与时长
+      (function () {
+        var _t0 = (primary.transition && primary.transition.type) || "none";
+        var _d0 = (primary.transition && primary.transition.dur != null) ? primary.transition.dur : TRANS_DEFAULT_DUR;
+        h += '<div class="row two"><div><label>转场（批量，到下一片段）</label><select id="bTrans">' + transOpts(_t0) + '</select></div>' +
+             '<div><label>转场时长(秒)</label><input type="number" id="bTransDur" step="0.05" min="0.1" max="3" value="' + (+_d0).toFixed(2) + '" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"></div></div>';
+        h += '<div class="mini" style="margin:-4px 0 8px;color:var(--muted-2)">对本批所有「后面还有片段」的片段生效；最后一个片段自动跳过。</div>';
+      })();
       h += '<div class="row"><label>整体平移起止时间（秒）</label><div class="two"><input type="number" id="bShift" step="0.1" value="0.5" style="width:100%;background:var(--bg-3);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px"><button class="btn-ghost sm" id="bShiftPrev">◀ 前移</button><button class="btn-ghost sm" id="bShiftNext">后移 ▶</button></div></div>';
       if (hasMixedKind(list)) h += '<div class="mini" style="margin:-6px 0 8px;color:var(--muted-2)">本批含视频与图片混合类型，以上参数对两者均生效。</div>';
       } else if (tk === "subtitle") {
@@ -1441,10 +1661,8 @@
       var bX = $("bX"); if (bX) bX.oninput = function () { var v = parseFloat(bX.value); if ($("bXV")) $("bXV").textContent = v.toFixed(2); list.forEach(function (c) { if (c.track === "video") c.transform.x = v; }); renderCanvasAt(S.playhead); scheduleAutoSave(); };
       var bY = $("bY"); if (bY) bY.oninput = function () { var v = parseFloat(bY.value); if ($("bYV")) $("bYV").textContent = v.toFixed(2); list.forEach(function (c) { if (c.track === "video") c.transform.y = v; }); renderCanvasAt(S.playhead); scheduleAutoSave(); };
       var bScale = $("bScale"); if (bScale) bScale.oninput = function () { var v = parseFloat(bScale.value); if ($("bScaleV")) $("bScaleV").textContent = v.toFixed(2); list.forEach(function (c) { if (c.track === "video") c.transform.scale = v; }); renderCanvasAt(S.playhead); scheduleAutoSave(); };
-      var bIn = $("bIn"); if (bIn) bIn.onchange = function () { list.forEach(function (c) { if (c.track === "video") c.effectIn = bIn.value; }); };
-      var bOut = $("bOut"); if (bOut) bOut.onchange = function () { list.forEach(function (c) { if (c.track === "video") c.effectOut = bOut.value; }); };
-      var bInDur = $("bInDur"); if (bInDur) bInDur.onchange = function () { var v = clamp(parseFloat(bInDur.value) || 0.5, 0.05, 5); list.forEach(function (c) { if (c.track === "video") c.effectInDur = v; }); renderCanvasAt(S.playhead); scheduleAutoSave(); };
-      var bOutDur = $("bOutDur"); if (bOutDur) bOutDur.onchange = function () { var v = clamp(parseFloat(bOutDur.value) || 0.5, 0.05, 5); list.forEach(function (c) { if (c.track === "video") c.effectOutDur = v; }); renderCanvasAt(S.playhead); scheduleAutoSave(); };
+      var bTrans = $("bTrans"); if (bTrans) bTrans.onchange = function () { list.forEach(function (c) { if (c.track !== "video") return; if (S.tracks.video.indexOf(c) >= S.tracks.video.length - 1) return; if (!c.transition) c.transition = { type: "none", dur: TRANS_DEFAULT_DUR }; c.transition.type = bTrans.value; }); renderCanvasAt(S.playhead); scheduleAutoSave(); };
+      var bTransDur = $("bTransDur"); if (bTransDur) bTransDur.onchange = function () { var v = clamp(parseFloat(bTransDur.value) || 0.5, 0.1, 3); list.forEach(function (c) { if (c.track !== "video") return; if (S.tracks.video.indexOf(c) >= S.tracks.video.length - 1) return; if (!c.transition) c.transition = { type: "none", dur: TRANS_DEFAULT_DUR }; c.transition.dur = v; }); renderCanvasAt(S.playhead); scheduleAutoSave(); };
     } else if (tk === "subtitle") {
       function styleFor(c) { return c.style || (c.style = {}); }
       var bFont = $("bFont"); if (bFont) bFont.oninput = function () { var v = parseFloat(bFont.value); if ($("bFontV")) $("bFontV").textContent = v.toFixed(3); list.forEach(function (c) { if (c.track === "subtitle") styleFor(c).font = v; }); renderSubtitle(S.playhead); scheduleAutoSave(); };
@@ -1593,6 +1811,8 @@
             if (c.style[k] != null && c[k] == null) { c[k] = c.style[k]; delete c.style[k]; }
           });
         }
+        // 片段间转场（2026-09-05 新）：视频/图片默认无转场；旧工程的 effectIn/effectOut 不再被视频轨读取
+        if (tk === "video" && !c.transition) c.transition = { type: "none", dur: TRANS_DEFAULT_DUR };
       });
     });
     ns.duration = j.duration || 5; ns.playhead = 0; ns.playing = false; ns.selected = null;

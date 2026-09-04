@@ -164,7 +164,14 @@
   #baseLayer{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; overflow:hidden;}
   #baseVideo,#baseImage{width:100%;height:100%;object-fit:cover;display:block;transform-origin:center center;will-change:transform;}
   #baseImage{display:none;}
-  #overlayLayer{position:absolute; inset:0; pointer-events:none;}
+  /* 片段间转场叠层（2026-09-05）：转场窗口内把下一片段铺在底片之上 */
+  #transLayer{position:absolute; inset:0; display:none; overflow:hidden; pointer-events:none; z-index:2;}
+  #transMedia{position:absolute; inset:0; will-change:transform,opacity,clip-path;}
+  #transVideo,#transImage{width:100%;height:100%;object-fit:cover;display:block;transform-origin:center center;will-change:transform;}
+  #transImage{display:none;}
+  #transFlash{position:absolute; inset:0; opacity:0; pointer-events:none;}
+  /* 字幕层必须永远在转场叠层之上（与导出一致：字幕烧录在转场合成之后的最上层） */
+  #overlayLayer{position:absolute; inset:0; pointer-events:none; z-index:3;}
   .subtitle-box{
     position:absolute; left:50%; top:82%; transform:translate(-50%,-50%); max-width:100%;
     padding:10px 16px; border-radius:12px; color:#fff; text-align:center; line-height:1.3;
@@ -624,6 +631,13 @@
           <div id="baseLayer">
             <video id="baseVideo" playsinline muted></video>
             <img id="baseImage" alt="" />
+          </div>
+          <div id="transLayer">
+            <div id="transMedia">
+              <video id="transVideo" playsinline muted preload="auto"></video>
+              <img id="transImage" alt="" />
+              <div id="transFlash"></div>
+            </div>
           </div>
           <div id="overlayLayer"></div>
           <div class="canvas-hint" id="canvasHint">上传「背景视频/图片」开始编辑</div>

@@ -509,6 +509,21 @@
   var FLOW_SIDE_INSET = 0.13, FLOW_SIDE_Y = 0.6, FLOW_SIDE_SCALE = 0.72;
   // 字号参考字数：动态流中某句字数 ≈ REF 时取基准字号；字越少→越大，字越多→越小（开方缓和）
   var FLOW_REF_CHARS = 7;
+  // 导出相对预览窗的缩放系数：预览按「显示窗尺寸(SW/SH)」算字号，导出按「工程尺寸(1080×1920)」算，
+  // 二者占画面比例一致，但成片在播放器里通常被放大显示，故导出侧统一乘以该系数把字号/行距调小，
+  // 使成片观感≈预览窗里看到的大小。=1 表示与预览同比例；<1 表示更小（贴近小预览窗）。可按实际观看比例微调。
+  // 用户要求：导出视频里字体/行距/边距相对画面的比例必须与预览窗完全一致。
+  // 预览和导出本来使用同一套比例公式（fs ∝ 画面高），故比例一致系数应为 1.0。
+  var FLOW_EXPORT_FONT_SCALE = 1.0;
+  // libass 字体度量补偿（2026-09-04 实测）：同一个 \fs 数值，libass（serve.py 同款 ffmpeg）渲染出的
+  // CJK 墨迹只有浏览器 CSS 的约 0.65 倍——对照实验 ink/fs：libass≈0.650，浏览器/FreeType≈0.94，
+  // 且与字号大小、粗细无关（fs=100/137/194 结果相同），是整体均匀缩小（高度 0.65、字宽/字距 0.68）。
+  // 因此 ASS 导出路径的字号必须乘 0.94/0.65≈1.45，成片占画面比例才能与预览完全一致。
+  // ⚠️ 只用于 ASS 路径（assFlowClip/assDazibaoStatic）；wasm drawtext 回退路径是真实 FreeType 字号，不能乘。
+  var LIBASS_METRIC_COMP = 1.45;
+  // 大字报描边比例基准：预览模板 A 的 webkitTextStroke 是固定 3px（不随窗口缩放），
+  // 按典型预览窗高度 540 折算 = 画面高的 0.556%；导出 ASS 居中描边折半后即 bord ≈ H/540*3*0.5。
+  var DZ_REF_PREVIEW_H = 540;
   function defaultDazibaoFlow() { return { enabled: false, rotDur: 0.45, baseY: 0.72, lineGap: 1.42, fontScale: 1 }; }
   function flowCfgExport(dz) {
     var f = (dz && dz.flow) || {}, d = defaultDazibaoFlow();
@@ -538,7 +553,7 @@
     var bodyDur = D - rotDur;
     var slot = bodyDur / n;
     var pushDur = Math.max(0.08, Math.min(0.3, slot * 0.6));
-    var fs = Math.max(8, Math.round(H * 0.066 * cfg.fontScale)); // 7 字参考字号
+    var fs = Math.max(8, Math.round(H * 0.066 * cfg.fontScale * FLOW_EXPORT_FONT_SCALE)); // 7 字参考字号（×导出缩放系数，使成片观感≈预览窗）
     // 逐句字号：字越少越大（开方缓和），夹在 [0.5fs, 2fs]
     var segFs = seg.parts.map(function (p) {
       var L = Array.from(p).length;
@@ -719,7 +734,8 @@
 
   // 视频片段滤镜：静态裁剪 / 或 运镜（缩放+四向平移，保证全程覆盖视频区域）
   // withEffects=true 时，把「出现/退出」里的运镜（推进/拉远/上/下/左/右摇）烘焙进 MP4。
-  function videoClipFilter(fileIndex, clip, W, H, withEffects) {
+  function videoClipFilter(fileIndex, clip, W, H, withEffects, extraTail) {
+    var ext = Math.max(0, +extraTail || 0); // 尾部延长：本段与下段之间有转场时，xfade 会提前消耗本段尾部时段的对齐量（见 buildVideoChain）
     var tx0 = clip.transform.x || 0, ty0 = clip.transform.y || 0, sc0 = clip.transform.scale || 1;
     var ein = clip.effectIn, eout = clip.effectOut;
     var hasZoom = (ein === "zoom-in" || ein === "zoom-out" || eout === "zoom-in" || eout === "zoom-out");
@@ -734,11 +750,16 @@
       // 与预览一致：bx>0 表示预览里画面右移 -> 导出裁切起始点左移（减号）
       var xoff = Math.round(Math.min(Math.max((Wc - W) / 2 - tx0 * W, 0), Math.max(0, Wc - W)));
       var yoff = Math.round(Math.min(Math.max((Hc - H) / 2 - ty0 * H, 0), Math.max(0, Hc - H)));
+      var L2 = (clip.end - clip.start) + ext;
       var innerS;
       if (clip.kind === "image") {
-        innerS = "scale=" + Wc + ":" + Hc + ":force_original_aspect_ratio=increase,crop=" + W + ":" + H + ":" + xoff + ":" + yoff + ",format=yuv420p,loop=loop=-1:size=32767,trim=end=" + (clip.end - clip.start).toFixed(3) + ",setpts=PTS-STARTPTS,fps=30,setsar=1";
+        innerS = "scale=" + Wc + ":" + Hc + ":force_original_aspect_ratio=increase,crop=" + W + ":" + H + ":" + xoff + ":" + yoff + ",format=yuv420p,loop=loop=-1:size=32767,trim=end=" + L2.toFixed(3) + ",setpts=PTS-STARTPTS,fps=30,setsar=1,settb=AVTB";
       } else {
-        innerS = "scale=" + Wc + ":" + Hc + ":force_original_aspect_ratio=increase,crop=" + W + ":" + H + ":" + xoff + ":" + yoff + ",trim=end=" + (clip.end - clip.start).toFixed(3) + ",setpts=PTS-STARTPTS,fps=30,setsar=1";
+        // ⚠️ 本构建 ffmpeg 实测（2026-09-05）：tpad 紧跟 setpts=PTS-STARTPTS 之后会静默失效（不补帧、时长变短），
+        // 故 tpad 必须放在 setpts 之前；克隆后统一 setpts 归一，并二次 trim 到精确长度 L2。
+        innerS = "scale=" + Wc + ":" + Hc + ":force_original_aspect_ratio=increase,crop=" + W + ":" + H + ":" + xoff + ":" + yoff + ",trim=end=" + L2.toFixed(3) +
+          (ext > 0 ? ",tpad=stop_mode=clone:stop_duration=" + ext.toFixed(3) + ",setpts=PTS-STARTPTS,trim=end=" + L2.toFixed(3) : ",setpts=PTS-STARTPTS") +
+          ",fps=30,setsar=1,settb=AVTB";
       }
       return "[" + fileIndex + ":v]" + innerS + "[v" + fileIndex + "]";
     }
@@ -821,11 +842,54 @@
     var inner;
     if (clip.kind === "image") {
       // 单图：放大后交给 zoompan 用 d=D*30 直接展开成完整片段（无需 loop，规避 loop+d=1 配置失败）
-      inner = "scale=" + Wsrc + ":" + Hsrc + ":force_original_aspect_ratio=increase,trim=end=" + D.toFixed(3) + ",setpts=PTS-STARTPTS," + zoomPart + ",setsar=1,format=yuv420p";
+      inner = "scale=" + Wsrc + ":" + Hsrc + ":force_original_aspect_ratio=increase,trim=end=" + D.toFixed(3) + ",setpts=PTS-STARTPTS," + zoomPart + ",setsar=1,format=yuv420p,settb=AVTB";
     } else {
-      inner = "scale=" + Wsrc + ":" + Hsrc + ":force_original_aspect_ratio=increase,trim=end=" + D.toFixed(3) + ",setpts=PTS-STARTPTS," + zoomPart + ",setsar=1,format=yuv420p";
+      inner = "scale=" + Wsrc + ":" + Hsrc + ":force_original_aspect_ratio=increase,trim=end=" + D.toFixed(3) + ",setpts=PTS-STARTPTS," + zoomPart + ",setsar=1,format=yuv420p,settb=AVTB";
     }
     return "[" + fileIndex + ":v]" + inner + "[v" + fileIndex + "]";
+  }
+
+  // ---- 视频/图片轨 → 转场链（xfade）或硬切链（concat）（2026-09-05 取代「出现/退出效果」转场方式）----
+  // 转场写在当前片段（→ 下一片段）。xfade 在重叠除了 dur 秒，会消耗下一片段「头部」dur 秒
+  // （其内容相对旧渲染整体提前 dur 进场），故除首段外每段素材多供给 dPrev 秒：
+  //   图片 loop 天然支持；视频不足处 tpad 克隆末帧兜底。总输出时长 = Σ(end-start) = 工程时长，严格不变。
+  function buildVideoChain(S, W, H, withEff, withTrans, urlMap) {
+    var V = S.tracks.video || [];
+    var n = V.length;
+    if (!n) return { filt: "", label: "" };
+    var durs = V.map(function (c) { return Math.max(0.1, c.end - c.start); });
+    var ds = [];
+    for (var k = 0; k < n - 1; k++) {
+      var d = 0;
+      if (withTrans && V[k].transition && V[k].transition.type && V[k].transition.type !== "none") {
+        d = Math.max(0.1, Math.min(3, parseFloat(V[k].transition.dur) || 0.5));
+        d = Math.min(d, durs[k] * 0.5, durs[k + 1] * 0.5); // 转场不超过任一侧片段时长的一半
+      }
+      ds.push(d);
+    }
+    var filt = "", labels = [];
+    V.forEach(function (c, k) {
+      var dPrev = k > 0 ? ds[k - 1] : 0;
+      var fi = urlMap[c.src].fileIndex;
+      filt += videoClipFilter(fi, c, W, H, withEff, dPrev) + ";";
+      labels.push("[v" + fi + "]");
+    });
+    if (n === 1) { filt += labels[0] + "null[vcat];"; return { filt: filt, label: "[vcat]" }; }
+    var cur = labels[0];
+    var outDur = durs[0]; // 链上当前累计输出时长（= 前 k+1 段时长之和，xfade 消耗量已由尾部延长补回）
+    for (var j = 0; j < n - 1; j++) {
+      // 服务端导出端点把字幕烧录接在 [vcat] 上，故链尾节点必须叫 [vcat]
+      var lab = (j === n - 2) ? "[vcat]" : "[x" + j + "]";
+      if (ds[j] > 0) {
+        var off = Math.max(0, outDur - ds[j]);
+        filt += cur + labels[j + 1] + "xfade=transition=" + V[j].transition.type + ":duration=" + ds[j].toFixed(3) + ":offset=" + off.toFixed(3) + lab + ";";
+      } else {
+        filt += cur + labels[j + 1] + "concat=n=2:v=1:a=0" + lab + ";";
+      }
+      outDur += durs[j + 1];
+      cur = lab;
+    }
+    return { filt: filt, label: cur };
   }
 
   function runExport(S, cb) {
@@ -886,15 +950,12 @@
 
       // 3) 组装 filter + args，先带字幕导出；失败再不带字幕重试
       chain = chain.then(function (fontOk) {
-        function run(withSub, withEff) {
-          var videoLabels = [], audioLabels = [];
-          var filt = "";
-          // 视频
-          S.tracks.video.forEach(function (c) {
-            var fi = urlMap[c.src].fileIndex;
-            filt += videoClipFilter(fi, c, W, H, withEff) + ";";
-            videoLabels.push("[v" + fi + "]");
-          });
+        function run(withSub, withTrans) {
+          var audioLabels = [];
+          // 视频/图片：转场链（xfade）或硬切链（concat）
+          var vc = buildVideoChain(S, W, H, false, withTrans, urlMap);
+          var filt = vc.filt;
+          var vcat = vc.label; // 无视频片段时为 ""
           // 音频
           var aIdx = 0;
           ["audio", "voice"].forEach(function (tk) {
@@ -910,12 +971,6 @@
             });
           });
 
-          var vcat = "[vcat]";
-          if (videoLabels.length > 1) {
-            filt += videoLabels.join("") + "concat=n=" + videoLabels.length + ":v=1:a=0[vcat];";
-          } else if (videoLabels.length === 1) {
-            filt += videoLabels[0] + "concat=n=1:v=1:a=0[vcat];";
-          }
           var aout = null;
           if (audioLabels.length) {
             filt += audioLabels.join("") + "amix=inputs=" + audioLabels.length + ":duration=longest:normalize=0,apad,atrim=0:" + total.toFixed(3) + ",loudnorm=I=-14:TP=-1.5:LRA=7[aout];";
@@ -932,7 +987,7 @@
           // 服务端用 ASS（支持文字旋转，完美还原预览动态流）
           var assContent = (withSub && hasSub) ? buildASS(S, W, H) : "";
 
-          var wasmFilt = baseFilt + (subDrawtext ? ("[vcat]" + subDrawtext + "[vout]") : "[vcat]null[vout]");
+          var wasmFilt = baseFilt + (subDrawtext ? (vcat + subDrawtext + "[vout]") : (vcat + "null[vout]"));
           var wasmArgs = [];
           order.forEach(function (url) { wasmArgs.push("-i", urlMap[url].name); });
           wasmArgs.push("-filter_complex", wasmFilt);
@@ -965,13 +1020,13 @@
           });
         }
 
-        // 三级回退：字幕+运镜 -> 仅字幕 -> 纯净（保证导出永不整体失败）
+        // 三级回退：字幕+转场 -> 仅字幕（硬切） -> 纯净（保证导出永不整体失败）
         function tryExport(tier) {
           if (tier > 2) return Promise.reject(new Error("导出失败"));
           var ws = (tier === 0 || tier === 1) ? (hasSub && fontOk) : false;
-          var we = (tier === 0);
-          return run(ws, we).catch(function (e) {
-            if (tier === 0) { onStatus("运镜/字幕滤镜失败，回退静态画面…"); return tryExport(1); }
+          var wt = (tier === 0); // 转场（xfade）只在第一级尝试；滤镜不可用时回退硬切
+          return run(ws, wt).catch(function (e) {
+            if (tier === 0) { onStatus("转场/字幕滤镜失败，回退硬切画面…"); return tryExport(1); }
             if (tier === 1) { onStatus("含字幕导出失败，重试不含字幕…"); return tryExport(2); }
             return Promise.reject(e);
           });
@@ -1127,9 +1182,9 @@
     var events = [];
     lay.segs.forEach(function (s, i) {
       var gi = seg.starts[i] || 0;
-      var fs = Math.round(s.fs);
+      var fs = Math.round(s.fs * LIBASS_METRIC_COMP); // ×libass 度量补偿（与动态流同一依据）
       var x = Math.round(s.x), y = Math.round(s.y);
-      var tags = "\\an5\\pos(" + x + "," + y + ")" + baseSubTags(fam, fs, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
+      var tags = "\\an5\\pos(" + x + "," + y + ")" + baseSubTags(fam, fs, baseCol, tv.bord * H / DZ_REF_PREVIEW_H, tv.bordColor, tv.shad, tv.shadColor, true);
       if (din > 0) tags += "\\fad(" + Math.round(din * 1000) + ",0)";
       if (dout > 0) tags += "\\fad(0," + Math.round(dout * 1000) + ")";
       events.push({ start: c.start, end: c.end, tags: tags, text: colorize(s.text, baseCol, keyCol, hl, gi) });
@@ -1154,7 +1209,7 @@
     for (var i = 0; i < n; i++) {
       var part = seg.parts[i]; if (!part) continue;
       var gi = seg.starts[i] || 0;
-      var fsBase = Math.round(P.segFs[i]);
+      var fsBase = Math.round(P.segFs[i] * LIBASS_METRIC_COMP); // ×libass 度量补偿，见常量注释
       var isLast = (i === n - 1);
       var lifeEnd = isLast ? c.end : P.rotEnd;
       // 均匀细采样：把预览逐帧曲线烤成密集关键帧（25fps），段内用 \move(A→B) 在两真曲线点间
@@ -1168,7 +1223,7 @@
       function posOf(tr) { return { x: Math.round(tr.x), y: Math.round(tr.y), sc: Math.round(tr.scale * 100), rot: -tr.rot, al: tr.alpha }; }
       function mkEvent(ta, tb, a, b) {
         var durMs = Math.max(1, Math.round((tb - ta) * 1000));
-        var tags = "\\an5" + baseSubTags(fam, fsBase, baseCol, tv.bord, tv.bordColor, tv.shad, tv.shadColor, true);
+        var tags = "\\an5" + baseSubTags(fam, fsBase, baseCol, tv.bord * H / DZ_REF_PREVIEW_H, tv.bordColor, tv.shad, tv.shadColor, true);
         tags += "\\move(" + a.x + "," + a.y + "," + b.x + "," + b.y + ",0," + durMs + ")";
         tags += "\\frz" + a.rot.toFixed(2) + "\\fscx" + a.sc + "\\fscy" + a.sc;
         tags += "\\t(0," + durMs + ",\\frz" + b.rot.toFixed(2) + "\\fscx" + b.sc + "\\fscy" + b.sc + ")";
@@ -1191,19 +1246,24 @@
       }
       if (cur) events.push(cur);
     }
-    // 残影：每批次末句收敛后停在侧边(50%透明)，下一批开始收敛时淡出（与预览 renderFlowResidual 一致）
-    for (var m = 0; m < flowList.length; m++) {
+    // 残影：每批次末句收敛后停在侧边(50%透明)，下一批开始收敛时淡出（与预览 renderFlowResidual 一致）。
+    // ⚠️ 2026-09-05 修复：只发射本批次(bi)自己的残影！原来 for 循环把 flowList 里所有批次的残影都发一遍，
+    // 而 buildASS 对每条字幕都会调用一次 assFlowClip → 同一残影事件被堆叠 N 层，
+    // 50% 透明度复合成 ≈100%（1-0.5^N），导出残影比预览亮一倍（用户报"层级和透明度不一样"的根因）。
+    (function () {
+      var m = bi;
+      if (m < 0 || m >= flowList.length) return;
       var cm = flowList[m], Pm = dazibaoFlowPlanExport(cm, cm.style.dazibao, m, W, H);
-      if (!Pm.n) continue;
+      if (!Pm.n) return;
       var nx = flowList[m + 1];
       var Pn = nx ? dazibaoFlowPlanExport(nx, nx.style.dazibao, m + 1, W, H) : null;
       var resStart = cm.end, resEnd = Pn ? Pn.rotEnd : totalDur;
-      if (resEnd <= resStart) continue;
+      if (resEnd <= resStart) return;
       var li = Pm.n - 1;
       var lseg = dazibaoSegments(cm.text, cm.style.dazibao);
-      var lp = lseg.parts[li]; if (!lp) continue;
+      var lp = lseg.parts[li]; if (!lp) return;
       var lgi = lseg.starts[li] || 0;
-      var lfs = Math.round(Pm.segFs[li]);
+      var lfs = Math.round(Pm.segFs[li] * LIBASS_METRIC_COMP); // ×libass 度量补偿
       var dm = cm.style.dazibao;
       var lhl = highlightSet(cm.text, dm.keyText);
       var lfam = firstFamily(cm.style && cm.style.fontFamily) || "Noto Sans SC";
@@ -1211,18 +1271,19 @@
       var lbase = toAssColor(dazibaoBaseColor(dm)), lkey = toAssColor(dm.keyColor || "#FFD23F");
       var sideXr = Math.round(Pm.sideX), sideYr = Math.round(Pm.sideY);
       var rotR = -Pm.dir * 90, scR = Math.round(Pm.sideScale * 100);
-      var tagsR = "\\an5\\pos(" + sideXr + "," + sideYr + ")" + baseSubTags(lfam, lfs, lbase, ltv.bord, ltv.bordColor, ltv.shad, ltv.shadColor, true);
+      var tagsR = "\\an5\\pos(" + sideXr + "," + sideYr + ")" + baseSubTags(lfam, lfs, lbase, ltv.bord * H / DZ_REF_PREVIEW_H, ltv.bordColor, ltv.shad, ltv.shadColor, true);
       tagsR += "\\frz" + rotR.toFixed(2) + "\\fscx" + scR + "\\fscy" + scR;
       if (Pn) {
+        // 淡出曲线对齐预览 renderFlowResidual：hold 到下一批 rotStart，之后在 0.8*rotDur 内线性淡到 0
+        // （预览 alpha=1-1.25*ease(u)，u=0.8 时归零；原 fadeMs==endMs 是零宽窗口=瞬间消失，已修）。
         var holdMs = Math.max(0, Math.round((Pn.rotStart - resStart) * 1000));
-        var fadeMs = Math.max(holdMs, Math.round((Pn.rotStart + Pn.rotDur - resStart) * 1000));
-        var endMs = Math.max(fadeMs, Math.round((resEnd - resStart) * 1000));
-        tagsR += "\\fade(127,127,255,0," + holdMs + "," + fadeMs + "," + endMs + ")";
+        var fadeEndMs = Math.max(holdMs, Math.round((Pn.rotStart + 0.8 * Pn.rotDur - resStart) * 1000));
+        tagsR += "\\fade(127,127,255,0," + holdMs + "," + holdMs + "," + fadeEndMs + ")";
       } else {
         tagsR += "\\alpha&H7F&";
       }
       events.push({ start: resStart, end: resEnd, tags: tagsR, text: colorize(lp, lbase, lkey, lhl, lgi) });
-    }
+    })();
     return events;
   }
   function composeASS(events, W, H) {
