@@ -239,6 +239,23 @@
     border-radius:var(--radius); margin:6px 0 16px; overflow:hidden;
     box-shadow:0 8px 26px rgba(0,0,0,.28);
   }
+  #mixPanel{
+    background:linear-gradient(180deg, rgba(199,125,255,.07), rgba(255,255,255,.012));
+    border:1px solid var(--accent-line); color:var(--text);
+    border-radius:var(--radius); margin:6px 0 16px; overflow:hidden;
+    box-shadow:0 8px 26px rgba(0,0,0,.28);
+  }
+  #mixPanel .gs-badge{background:linear-gradient(180deg,#d5a6ff,#c77dff);}
+  /* 音量行：标签 + 数值 + 滑块 + 静音按钮 */
+  .vol-row{margin-bottom:14px;}
+  .vol-row:last-of-type{margin-bottom:10px;}
+  .vol-mute{
+    flex:none; width:30px; height:26px; border-radius:7px; cursor:pointer;
+    background:rgba(255,255,255,.06); border:1px solid var(--line);
+    color:var(--muted); font-size:13px; line-height:1; padding:0; transition:.15s;
+  }
+  .vol-mute:hover{filter:brightness(1.15);}
+  .vol-mute.on{color:#ff8f8f;border-color:rgba(196,58,58,.45);background:rgba(196,58,58,.14);}
   .gs-head{
     display:flex; align-items:center; gap:9px; padding:12px 13px; cursor:pointer; user-select:none;
     background:linear-gradient(180deg, rgba(232,192,125,.10), transparent);
@@ -610,6 +627,29 @@
           </div>
 
           <div class="gs-result hidden" id="gsResult"></div>
+        </div>
+      </section>
+
+      <!-- ===== 音量调节：播报语音 / 背景音乐 全局混音（预览与导出同时生效） ===== -->
+      <section id="mixPanel">
+        <div class="gs-head" id="mixHead">
+          <span class="gs-ico">🎚️</span>
+          <span class="gs-title">音量调节</span>
+          <span class="gs-badge">混音</span>
+          <svg class="gs-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </div>
+        <div class="gs-body" id="mixBody">
+          <div class="gs-line target-row">
+            <label class="gs-lb">播报语音 <span class="gs-val" id="voiceVolVal">100%</span></label>
+            <input type="range" id="voiceVol" class="gs-range" min="0" max="200" step="1" value="100" />
+            <button type="button" class="vol-mute" id="voiceMute" title="静音 / 恢复">🔊</button>
+          </div>
+          <div class="gs-line target-row">
+            <label class="gs-lb">背景音乐 <span class="gs-val" id="musicVolVal">100%</span></label>
+            <input type="range" id="musicVol" class="gs-range" min="0" max="200" step="1" value="100" />
+            <button type="button" class="vol-mute" id="musicMute" title="静音 / 恢复">🔊</button>
+          </div>
+          <div class="gs-tip">100% 为系统推荐平衡（语音突出、音乐垫底）。调整后预览与导出同步生效，🔊 可一键静音。</div>
         </div>
       </section>
 

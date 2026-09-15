@@ -963,8 +963,13 @@
               var fi = urlMap[c.src].fileIndex;
               var dur = (c.end - c.start).toFixed(3);
               var startMs = Math.max(0, Math.round(c.start * 1000));
-              // 语音提亮、背景音乐压低，避免 amix normalize 把语音压到听不清。
-              var gain = (tk === "voice") ? "volume=2.0," : "volume=0.4,";
+              // 基准：语音提亮、背景音乐压低，避免 amix normalize 把语音压到听不清。
+              // 再叠加工程里「音量调节」面板设置的百分比（100% = 保持上述推荐平衡）。
+              var vPct = (tk === "voice") ? S.voiceVolume : S.musicVolume;
+              if (vPct == null || isNaN(vPct)) vPct = 100;
+              vPct = Math.max(0, Math.min(200, Number(vPct)));
+              var vMult = ((tk === "voice") ? 2.0 : 0.4) * (vPct / 100);
+              var gain = "volume=" + vMult.toFixed(3) + ",";
               filt += "[" + fi + ":a]atrim=0:" + dur + ",asetpts=PTS-STARTPTS," + gain + "adelay=delays=" + startMs + ":all=1[a" + aIdx + "];";
               audioLabels.push("[a" + aIdx + "]");
               aIdx++;

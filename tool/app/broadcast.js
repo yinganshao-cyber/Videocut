@@ -109,7 +109,9 @@
       width: 1080, height: 1920,
       tracks: { video: [], audio: [], voice: [], subtitle: [] },
       duration: 5, playhead: 0, playing: false,
-      selected: null, selExtra: []
+      selected: null, selExtra: [],
+      // 混音音量（百分比，100 = 系统推荐平衡）。voice=播报语音，music=背景音乐。
+      voiceVolume: 100, musicVolume: 100
     };
   }
   var S = emptyState();
@@ -827,12 +829,12 @@
     transMedia.style.webkitMaskImage = "none"; transMedia.style.maskImage = "none";
     transFlash.style.opacity = 0; transFlash.style.background = "transparent";
   }
-  // 预载下一片段的转场媒体：片段 A 激活期间就提前加载 B——转场窗口通常只有零点几秒，
+  // 预载下一片段媒体：片段 A 激活期间就提前加载 B——转场窗口通常只有零点几秒，
   // 现载现放来不及解码，表现为「转场不生效」+ 主线程解码卡顿；提前预载后窗口一开即可显示，
   // 且同一 URL 已进 HTTP 缓存，边界处 baseVideo 切换源也更快。
-  function prepareTransitionMedia(trans) {
-    if (!trans || !transLayer) return;
-    var nx = trans.next;
+  // 硬切（type=none）同样预载：边界切换时叠层可直接顶上，消除黑屏。
+  function prepareTransitionMedia(nx) {
+    if (!nx || !transLayer) return;
     if (nx.kind === "video") {
       if (transVideo.getAttribute("src") !== nx.src) { transVideo.pause(); transVideo.src = nx.src; transVideo.load(); }
     } else {
@@ -842,28 +844,30 @@
   function renderCanvasAt(t) {
     // ---- 视频/图片 主画面 ----
     var vclip = activeClip("video", t);
+    var _vl = S.tracks.video, _vk = vclip ? _vl.indexOf(vclip) : -1;
     // ---- 片段间转场窗口：当前片段结尾 dur 秒内，下一片段提前进场（与导出 xfade 重叠一致）----
     var trans = vclip ? transOf(S, vclip) : null;
     var inTrans = false, winStart = 0;
     if (trans && t >= vclip.end - trans.dur && t < vclip.end) { inTrans = true; winStart = vclip.end - trans.dur; }
-    // ---- 转场收尾防闪帧：B 已成为当前片段，但主画面（baseVideo/baseImage）尚未加载/seek 完成，
-    //      继续用转场叠层满屏显示 B，主画面就绪后的下一次渲染自动撤掉（避免黑帧/旧帧闪现）----
+    // ---- 边界防闪帧（硬切同样适用）：B 已成为当前片段，但主画面（baseVideo/baseImage）尚未加载/seek 完成，
+    //      继续用叠层满屏显示 B，主画面就绪后的下一次渲染自动撤掉（避免黑帧/旧帧闪现）----
     var holdTrans = null, holdOff = 0;
-    if (!inTrans && vclip) {
-      var _vl = S.tracks.video, _vk = _vl.indexOf(vclip);
-      if (_vk > 0) {
-        var _itr = transOf(S, _vl[_vk - 1]);
-        if (_itr) {
-          var _ready = (vclip.kind === "video")
-            ? (curBaseSrc === vclip.src && baseVideo.readyState >= 2 && !baseVideo.seeking)
-            : (curBaseSrc === vclip.src && baseImage.complete && baseImage.naturalWidth > 0);
-          if (!_ready) { holdTrans = _itr; holdOff = videoSrcOffset(vclip, t); }
-        }
-      }
+    if (!inTrans && vclip && _vk > 0) {
+      var _prev = _vl[_vk - 1];
+      // 有转场用转场语义；硬切（none/未配置）也做握手，叠层以「转场完成态」满屏显示 B
+      var _itr = transOf(S, _prev) || { type: "none", dur: 0, next: vclip };
+      var _ready = (vclip.kind === "video")
+        ? (curBaseSrc === vclip.src && baseVideo.readyState >= 2 && !baseVideo.seeking)
+        : (curBaseSrc === vclip.src && baseImage.complete && baseImage.naturalWidth > 0);
+      if (!_ready) { holdTrans = _itr; holdOff = videoSrcOffset(vclip, t); }
     }
     if (inTrans) updateTransitionLayer(trans, (t - winStart) / trans.dur, t - winStart);
     else if (holdTrans) holdTransitionLayer(holdTrans, holdOff);
-    else { updateTransitionLayer(null, 0, 0); prepareTransitionMedia(trans); }
+    else {
+      updateTransitionLayer(null, 0, 0);
+      // 预载下一片段（无论边界是转场还是硬切），切换零等待
+      if (vclip && _vk >= 0 && _vk < _vl.length - 1) prepareTransitionMedia(_vl[_vk + 1]);
+    }
     if (vclip) {
       canvasHint.style.display = "none"; stage.classList.remove("empty");
       if (vclip.kind === "video") {
@@ -925,6 +929,59 @@
     // ---- 字幕 ----
     renderSubtitle(t);
   }
+  /* ---------------- 音量（混音）----------------
+   * 预览走 Web Audio GainNode（可 >100% 放大，与导出一致）；不可用时回退 element.volume（上限 100%）。
+   * 导出走 ffmpeg volume 滤镜，倍率由同一个 volMult() 计算，保证预览与成片听感一致。
+   * 100% = 系统推荐平衡：语音 2.0x、音乐 0.4x（amix 归一化会把语音压低，故语音预提亮、音乐预压低）。
+   */
+  var VOL_BASE = { voice: 2.0, audio: 0.4 }; // 100% 时的 ffmpeg 倍率
+  function volPct(kind) {
+    var v = (kind === "voice") ? S.voiceVolume : S.musicVolume;
+    if (v == null || isNaN(v)) v = 100;
+    return Math.max(0, Math.min(200, Number(v)));
+  }
+  function volMult(kind) { return VOL_BASE[kind] * (volPct(kind) / 100); }
+  function volEl(kind) { return (kind === "voice") ? voiceEl : audioEl; }
+
+  var _actx = null;
+  function ensureAudioCtx() {
+    if (_actx) return _actx;
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) _actx = new AC();
+    } catch (e) { _actx = null; }
+    return _actx;
+  }
+  // 挂载 GainNode。createMediaElementSource 每个元素只能调一次，故成功后记忆在 el._gainNode。
+  // 一旦走 Web Audio，element.volume 不再生效，所有音量都必须经由该节点。
+  function bindGainNode(el) {
+    if (!el) return null;
+    if (el._gainNode) return el._gainNode;
+    if (el._noGain) return null;
+    var ctx = ensureAudioCtx();
+    if (!ctx) { el._noGain = true; return null; }
+    try {
+      var src = ctx.createMediaElementSource(el);
+      var g = ctx.createGain();
+      src.connect(g); g.connect(ctx.destination);
+      el._gainNode = g;
+      return g;
+    } catch (e) { el._noGain = true; return null; }
+  }
+  // 应用线性倍率（1 = 原始音量，可 >1）。播放中每帧调用，故也负责在用户手势后恢复 AudioContext。
+  function applyGain(el, mult) {
+    if (!el) return;
+    var g = bindGainNode(el);
+    if (g) {
+      try {
+        if (_actx && _actx.state === "suspended" && _actx.resume) _actx.resume().catch(function () {});
+        g.gain.value = mult;
+        return;
+      } catch (e) {}
+    }
+    try { el.volume = Math.max(0, Math.min(1, mult)); } catch (e) {} // 回退：最多 100%
+  }
+
   function syncAudioTrack(el, track, t) {
     var c = activeClip(track, t);
     if (!c) { if (!el.paused) el.pause(); return; }
@@ -939,11 +996,12 @@
       el._onReady = function () {
         try { if (isFinite(el._want)) el.currentTime = el._want; } catch (e) {}
         el._want = null;
-        if (S.playing) el.play().catch(function () {});
+        if (S.playing) { applyGain(el, volMult(track)); el.play().catch(function () {}); }
       };
       el.addEventListener("loadedmetadata", el._onReady);
     }
     if (S.playing) {
+      applyGain(el, volMult(track)); // 每帧同步音量：拖动滑块即时生效
       if (srcChanged) return; // 交给 loadedmetadata 处理
       if (el.paused) {
         if (el.readyState >= 1) { // 已可定位才 play+seek，否则交 onReady
@@ -1799,6 +1857,9 @@
     var ns = emptyState();
     ns.name = j.name || "未命名播报";
     ns.width = j.width || 1080; ns.height = j.height || 1920;
+    // 混音音量：旧工程没有这两个字段 → 回落 100%（系统推荐平衡）
+    ns.voiceVolume = (typeof j.voiceVolume === "number") ? Math.max(0, Math.min(200, j.voiceVolume)) : 100;
+    ns.musicVolume = (typeof j.musicVolume === "number") ? Math.max(0, Math.min(200, j.musicVolume)) : 100;
     TRACK_ORDER.forEach(function (tk) { ns.tracks[tk] = (j.tracks && j.tracks[tk] && Array.isArray(j.tracks[tk])) ? j.tracks[tk] : []; });
     // 归一化：补 track 字段；把早期 AI 工程误写在 style 内的 effectIn/Out/InDur/OutDur 提升到片段级。
     // 缺失 track 会让 renderProps 跳过字幕样式面板（"没法修改字幕样式"）；特效在片段级才能被预览/导出识别。
@@ -1926,8 +1987,50 @@
     }).catch(function (e) { setAutoSaveInd("自动保存失败：" + (e && e.message ? e.message : "网络错误"), "err"); });
   }
 
+  /* ---------------- 音量调节面板 ---------------- */
+  var _preMute = { voice: null, audio: null }; // 静音前的音量，用于一键恢复
+  function renderMixPanel() {
+    function set(kind, sliderId, valId, muteId) {
+      var sl = $(sliderId), val = $(valId), mu = $(muteId), p = volPct(kind);
+      if (sl) sl.value = p;
+      if (val) val.textContent = p + "%";
+      if (mu) { mu.textContent = (p === 0) ? "🔇" : "🔊"; mu.classList.toggle("on", p === 0); }
+    }
+    set("voice", "voiceVol", "voiceVolVal", "voiceMute");
+    set("audio", "musicVol", "musicVolVal", "musicMute");
+  }
+  function setVol(kind, v) {
+    v = Math.max(0, Math.min(200, Math.round(Number(v) || 0)));
+    if (kind === "voice") S.voiceVolume = v; else S.musicVolume = v;
+    renderMixPanel();
+    applyGain(volEl(kind), volMult(kind)); // 播放中即时生效
+    scheduleAutoSave();
+  }
+  function setupMixPanel() {
+    if (!$("mixPanel")) return;
+    var head = $("mixHead"), body = $("mixBody");
+    if (head && body) head.onclick = function () {
+      var open = !body.classList.contains("hidden");
+      body.classList.toggle("hidden", open);
+      head.classList.toggle("folded", open);
+    };
+    function bind(sliderId, muteId, kind) {
+      var sl = $(sliderId);
+      if (sl) sl.oninput = function () { setVol(kind, sl.value); };
+      var mu = $(muteId);
+      if (mu) mu.onclick = function () {
+        var p = volPct(kind);
+        if (p === 0) setVol(kind, (_preMute[kind] != null ? _preMute[kind] : 100));
+        else { _preMute[kind] = p; setVol(kind, 0); }
+      };
+    }
+    bind("voiceVol", "voiceMute", "voice");
+    bind("musicVol", "musicMute", "audio");
+    renderMixPanel();
+  }
+
   /* ---------------- 渲染聚合 ---------------- */
-  function renderAll() { renderTimeline(); renderMediaList(); renderProps(); renderCanvasAt(S.playhead); updatePlayheadUI(); }
+  function renderAll() { renderTimeline(); renderMediaList(); renderProps(); renderMixPanel(); renderCanvasAt(S.playhead); updatePlayheadUI(); }
 
   /* ---------------- 事件绑定 ---------------- */
   function bindUI() {
@@ -2001,6 +2104,7 @@
     requestAnimationFrame(tick);
     appReady = true; // 初始化完成，允许自动保存
     setupTtsPanel();   // AI 配音生成面板（拉取音色列表 + 生成按钮）
+    setupMixPanel();   // 音量调节面板（播报语音 / 背景音乐 混音）
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
